@@ -88,6 +88,9 @@ rpc = xmlrpc.client.ServerProxy("http://localhost:9016/")
 rpc.GetFaders3Level("C0000000001")      # {'TransKey': 'C0000000001', 'Value': -6.0, 'Rev': 412}
 ```
 
+Without a Tap: `WBS_RPC_PORT=19016 WBS_RPC_LIVE=0 cargo run -p wbs-rpc --example demo` serves one demo module
+(`GetDemoLevel`, `SetDemoOn`, `FireDemoReset` …) for trying a client.
+
 ### On the Tap (`localhost:8467`)
 
     GET  /api/rpc          {port, serving, local_only, control, protocol, procedures, parameters, modules,
