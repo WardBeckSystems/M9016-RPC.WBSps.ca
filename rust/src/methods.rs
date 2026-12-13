@@ -313,7 +313,8 @@ pub fn dispatch(c: &Call, name: &str, p: &[Value]) -> Out {
             let t = t?;
             params::want();
             let since = p.get(1).and_then(Value::as_f64).unwrap_or(0.0).max(0.0) as u64;
-            let (rev, list) = params::since(since);
+            // 0: every parameter, also those not read yet
+            let (rev, list) = if since == 0 { (params::since(u64::MAX).0, params::all()) } else { params::since(since) };
             let vals: Map<String, Value> = list.into_iter().map(|e| (e.param.path, e.value)).collect();
             Ok(answer(t, json!({"Rev": rev, "Values": vals})))
         }
