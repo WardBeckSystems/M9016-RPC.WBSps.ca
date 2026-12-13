@@ -7,8 +7,9 @@
  */
 
 import { ShownTimer } from '../../src/modules/visible-loop';
+import { tapBase } from '../../src/core/tap-base';
 
-const DAEMON = 'http://localhost:8467';
+const DAEMON = tapBase();
 
 export interface RpcClient { id: number; url: string; host: string; port: number; path: string; tk: unknown; filter: string[] | null; sent: number; fails: number; ago: number | null; error: string }
 export interface RpcCall { t: number; from: string; via: string; method: string; tk: unknown; ms: number; ok: boolean; fault?: { code: number; message: string } }
