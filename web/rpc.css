@@ -1,0 +1,16 @@
+/*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
+/* The RPC rack (RPC.WBSps.ca/web/index.ts): SERVER, MODULES, OBJECTS, GET · SET, CLIENTS, CALLS. Materials and ink from
+   the theme tokens; the screens are the XTM's dot matrix. */
+.rpc-mod { display: flex; flex-direction: column; gap: 4px; }
+.rpc-mod .dm-name { max-width: none; }
+.rpc-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+.rpc-list-grp { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.rpc-list { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
+.rpc-lines { display: flex; flex-direction: column; gap: 2px; }
+.rpc-row { cursor: pointer; }
+.rpc-row:is(:hover, :focus-visible) { outline: 1px solid rgba(255, 59, 47, 0.55); outline-offset: 1px; }
+.rpc-empty, .rpc-calls .rpc-row { pointer-events: auto; cursor: default; }
+.rpc-empty { opacity: 0.35; }
+.rpc-big { width: 100%; }
+.rpc-mod .wbs-key[disabled] { opacity: 0.45; cursor: default; }
+.ir-idle .rpc-row { cursor: default; }

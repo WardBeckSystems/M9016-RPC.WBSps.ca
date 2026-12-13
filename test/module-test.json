@@ -1,0 +1,10 @@
+{
+  "views": [
+    {"view": "rpc", "minModules": 6, "selectors": {".rpc-mod": 6}}
+  ],
+  "rust": {"crates": ["wbs-rpc"]},
+  "api": [
+    {"path": "/api/rpc", "keys": ["port", "control", "procedures", "clients", "calls"]},
+    {"path": "/api/rpc/methods", "keys": ["methods"]}
+  ]
+}
