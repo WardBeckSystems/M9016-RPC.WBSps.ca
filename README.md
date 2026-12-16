@@ -99,7 +99,7 @@ Without a Tap: `WBS_RPC_PORT=19016 WBS_RPC_LIVE=0 cargo run -p wbs-rpc --example
     POST /api/rpc          {"control": bool} | {"drop": client id}
                            | {"call": {"method", "params": [TransKey, …]}} → {result} or {fault: {code, message}}
 
-## The face (web/, the XTM's CONTROL → RPC rack)
+## The face (web/, the XTM's CONTROL → RPC bucket)
 
 | Module | What |
 |---|---|
