@@ -42,9 +42,11 @@ pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// Who called (an IP, or "XTM" for the face's own calls).
 pub struct Call {
+    /// The caller's IP, or "XTM".
     pub from: String,
 }
 
+/// The port that the server listens on: WBS_RPC_PORT, else 9016.
 pub fn port() -> u16 {
     std::env::var("WBS_RPC_PORT").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(9016)
 }
@@ -140,6 +142,7 @@ pub fn serving() -> Option<(u16, bool)> {
     SERVING.get().copied().flatten()
 }
 
+/// Binds the port and serves on a thread of its own. The plugin calls it once, when the Tap starts.
 pub fn start() {
     let p = port();
     let local = quiet();

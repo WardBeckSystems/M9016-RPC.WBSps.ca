@@ -2,7 +2,7 @@
   "view": "rpc",
   "modules": [
     {
-      "model": "XML-RPC",
+      "model": "M9016",
       "keys": 1,
       "lit": [],
       "dm": [
@@ -29,7 +29,7 @@
       ]
     },
     {
-      "model": "",
+      "model": "M9016",
       "keys": 2,
       "lit": [],
       "dm": [
@@ -68,7 +68,7 @@
       ]
     },
     {
-      "model": "",
+      "model": "M9016",
       "keys": 2,
       "lit": [],
       "dm": [
@@ -111,7 +111,7 @@
       ]
     },
     {
-      "model": "",
+      "model": "M9016",
       "keys": 0,
       "lit": [],
       "dm": [
@@ -120,7 +120,7 @@
       ]
     },
     {
-      "model": "",
+      "model": "M9016",
       "keys": 0,
       "lit": [],
       "dm": [
@@ -129,7 +129,7 @@
       ]
     },
     {
-      "model": "",
+      "model": "M9016",
       "keys": 0,
       "lit": [],
       "dm": [

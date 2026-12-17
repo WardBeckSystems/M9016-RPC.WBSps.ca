@@ -1,4 +1,4 @@
-# Test: RPC
+# Test: M9016 RPC
 
 ## Automated
 
@@ -14,7 +14,7 @@ XTM headless on CONTROL → RPC, and `GET /api/rpc` when the Tap answers.
 
 ## By hand
 
-1. CONTROL → RPC: SERVER, MODULES, OBJECTS, GET · SET, CLIENTS, CALLS. SERVER shows `:9016` in green.
+1. CONTROL → RPC, each module M9016: RPC SERVER, MODULES, OBJECTS, GET · SET, CLIENTS, CALLS. RPC SERVER shows `:9016` in green.
 2. Click a module, then a parameter: GET · SET shows its procedures (`GetFaders3Level`, `SetFaders3Level`). GET: the
    answer shows the TransKey and the value; CALLS shows the call from XTM.
 3. CONTROL off: SET is greyed out. Over the wire, a Set answers fault 4. Turn CONTROL on, SET a value, and the
