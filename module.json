@@ -100,7 +100,7 @@
       "engine": { "plugin": "rpc", "device": "server" },
       "io": { "in": "data", "out": "data" },
       "guide": [
-        "MAKE a call from your client.",
+        "SET a value from your own client.",
         "WATCH LAST CALLS. The new call is first.",
         "WATCH the line end: time, or fault number."
       ]
