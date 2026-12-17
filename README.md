@@ -69,7 +69,7 @@ Open the XTM at [#rpc](https://xtm.wbsps.ca/#rpc). The [Ward-Beck Audio Tap](htt
 
 1. PICK a parameter in the list beside it.
 2. PUSH GET to read it.
-3. TURN control on at the server module.
+3. PUSH CONTROL at RPC SERVER until it lights.
 4. PUSH SET, or ON, or OFF.
 5. WATCH ANSWER show what the server said.
 

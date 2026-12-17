@@ -65,7 +65,7 @@
       "guide": [
         "PICK a parameter in the list beside it.",
         "PUSH GET to read it.",
-        "TURN control on at the server module.",
+        "PUSH CONTROL at RPC SERVER until it lights.",
         "PUSH SET, or ON, or OFF.",
         "WATCH ANSWER show what the server said."
       ]
