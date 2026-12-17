@@ -105,7 +105,7 @@ Six modules make the bucket (web/, CONTROL → RPC). Each one shows M9016; the n
 <!-- made:io -->
 In: data only, no audio; out: data only, no audio.
 
-Control by a protocol: each line of [Parameters](#parameters) has the same path in NMOS IS-12, NMOS IS-07 (a tally), Ember+ and SMPTE ST 2138. By RPC, `rpc/control` is `GetRpcControl`.
+Control by a protocol: each line of [Parameters](#parameters) has the same path in NMOS IS-12, NMOS IS-07 (a tally), Ember+ and SMPTE ST 2138. By RPC, `rpc/control` is `GetRpcControl`; by OSC, the address `/rpc/control`.
 <!-- /made:io -->
 
 ## API
