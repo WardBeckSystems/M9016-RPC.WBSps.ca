@@ -9,7 +9,11 @@ echoed back first; clients register their own XML-RPC server for events and are 
 
 `http://<host>:9016/` (`WBS_RPC_PORT`), any path. POST an XML-RPC `methodCall` (`text/xml`), or a JSON-RPC 2.0
 request or batch (`application/json`, `params` an array). Served on every interface while the install profile
-announces, else on this machine only (`WBS_RPC_LIVE=1`: every interface anyway). Any origin may call (CORS).
+announces, else on this machine only (`WBS_RPC_LIVE=1`: every interface anyway).
+
+A web page may call only when it is a Ward-Beck page or a page of this machine, under a host name of this machine: the
+rule of the Tap port (`utils/common/src/guard.rs` of the Tap; `WBS_ALLOW_ORIGINS` and `WBS_ALLOW_HOSTS` add more).
+Another page gets 403 and no CORS headers. A program that sends no `Origin` (a script, a controller) is answered.
 
 **CONTROL** is off by default (kept in `rpc.json` beside the log). While it is off, RPC is read only: Set and Fire
 answer fault 4.

@@ -238,3 +238,35 @@ fn the_server_answers_over_http() {
         assert_eq!(xml::parse_response(&String::from_utf8_lossy(&b)).unwrap().unwrap()["TransKey"], json!(tk));
     }
 }
+
+/// One request on its own line to a server: its whole answer, the headers in lower case.
+fn http(port: u16, head: &str) -> String {
+    let body = xml::call("GetAlive", &[json!("W")]);
+    let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    write!(s, "POST / HTTP/1.1\r\n{head}Connection: close\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+    let mut out = String::new();
+    s.read_to_string(&mut out).unwrap();
+    out.to_ascii_lowercase()
+}
+
+#[test]
+fn only_ward_beck_pages_may_call_and_programs_are_answered() {
+    setup();
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    std::thread::spawn(move || server::serve(l));
+    for (what, head) in [
+        ("another page", "Host: 127.0.0.1\r\nOrigin: https://evil.example\r\n"),
+        ("a page on a rebound name", "Host: evil.example\r\nOrigin: http://evil.example\r\n"),
+        ("a Ward-Beck page under a rebound name", "Host: evil.example\r\nOrigin: https://xtm.wbsps.ca\r\n"),
+    ] {
+        let a = http(port, head);
+        assert!(a.starts_with("http/1.1 403") && !a.contains("access-control") && !a.contains("alive"), "{what}: {a}");
+    }
+    let a = http(port, "Host: 127.0.0.1\r\nOrigin: https://xtm.wbsps.ca\r\n");
+    assert!(a.starts_with("http/1.1 200") && a.contains("access-control-allow-origin: https://xtm.wbsps.ca\r\n"), "{a}");
+    for head in ["Host: studio-pc\r\n", "Host: 192.168.1.5:9016\r\n", ""] {
+        let a = http(port, head);
+        assert!(a.starts_with("http/1.1 200") && a.contains("alive") && !a.contains("access-control"), "no Origin: {a}");
+    }
+}
