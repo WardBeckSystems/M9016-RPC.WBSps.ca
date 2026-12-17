@@ -40,10 +40,12 @@ function shown(v: unknown, p?: RpcParam, n = 8): string {
   }
   return String(v).toUpperCase().slice(0, n);
 }
+/** a name as it is shown: the API says rack, the console says BUCKET */
+const said = (s: string): string => s.toUpperCase().replace(/\bRACK(S?)\b/g, 'BUCKET$1');
 /** a parameter's name without its module's ("FADERS 3 · LEVEL" → "3 · LEVEL") */
 const short = (p: RpcParam): string => {
   const parts = p.label.split(' · ');
-  return (parts.length > 1 ? parts.slice(1).join(' ') : p.label).toUpperCase();
+  return said(parts.length > 1 ? parts.slice(1).join(' ') : p.label);
 };
 const ago = (t: number): string => {
   const s = Math.max(0, Date.now() / 1000 - t);
@@ -121,7 +123,7 @@ export class RpcView {
       const m = rpc.modules[this.modTop + i];
       if (!m) return `<div class="rpc-row rpc-empty">${dotName(' ', 10)}</div>`;
       const on = m === rpc.module;
-      return `<div class="rpc-row" role="button" tabindex="0" data-rpc-mod="${esc(m)}" title="${esc(m)}">${dotName(m.toUpperCase(), 10, '', on ? 'green' : 'red')}</div>`;
+      return `<div class="rpc-row" role="button" tabindex="0" data-rpc-mod="${esc(m)}" title="${esc(said(m))}">${dotName(said(m), 10, '', on ? 'green' : 'red')}</div>`;
     }).join('');
     this.put('modules', `<div class="wbs-mod-grp rpc-list-grp${idle}" data-title="IS-12 DEVICES"><div class="rpc-list" data-rpc-scroll="mod">${mods}</div></div>
       ${this.upDown('mod', this.modTop, rpc.modules.length, MOD_ROWS, idle)}`);
@@ -135,7 +137,7 @@ export class RpcView {
       const lit = on || p.value === true;
       return `<div class="rpc-row" role="button" tabindex="0" data-rpc-obj="${esc(p.path)}" title="${esc(`${p.label}: ${p.path}`)}">${dotName(`${short(p).slice(0, 13).padEnd(13)}${shown(p.value, p, 6).padStart(7)}`, 20, '', lit ? 'green' : 'red')}</div>`;
     }).join('');
-    this.put('objects', `<div class="wbs-mod-grp rpc-list-grp${idle}" data-title="${esc((rpc.module || 'PARAMETERS').toUpperCase())}"><div class="rpc-list" data-rpc-scroll="obj">${objs}</div></div>
+    this.put('objects', `<div class="wbs-mod-grp rpc-list-grp${idle}" data-title="${esc(said(rpc.module || 'PARAMETERS'))}"><div class="rpc-list" data-rpc-scroll="obj">${objs}</div></div>
       ${this.upDown('obj', this.objTop, rpc.params.length, OBJ_ROWS, idle)}`);
 
     // GET · SET

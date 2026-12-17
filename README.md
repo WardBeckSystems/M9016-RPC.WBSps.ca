@@ -34,6 +34,14 @@ echoed back first; clients register their own XML-RPC server for events and are 
 <img src="docs/bucket.png" alt="The whole bucket: RPC in the XTM" width="100%">
 <!-- /made:bucket -->
 
+## Its board
+
+<!-- made:board -->
+Hold the model number M9016 for 0.6 s: the board opens.
+
+<img src="docs/pcb.png" alt="The board: IN, GUIDE, CIRCUIT, SETTINGS, OUT" width="100%">
+<!-- /made:board -->
+
 ## How to use
 
 <!-- made:use -->
