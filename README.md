@@ -3,12 +3,12 @@
 <!-- made:top -->
 | Module | What it does | Live module | Archive document | Core code |
 |---|---|---|---|---|
-| **M9016 RPC Server** | XML-RPC AND JSON-RPC FOR EVERY PARAMETER | [#rpc](https://xtm.wbsps.ca/#rpc) | new module | [wbs-rpc](https://github.com/WardBeckSystems/RPC.WBSps.ca/tree/main/rust/src) |
-| **M9016 RPC Modules** | THE MODULES THAT CLIENTS CAN REACH | [#rpc](https://xtm.wbsps.ca/#rpc) | new module | [wbs-rpc](https://github.com/WardBeckSystems/RPC.WBSps.ca/tree/main/rust/src) |
-| **M9016 RPC Objects** | THE PARAMETERS OF ONE MODULE | [#rpc](https://xtm.wbsps.ca/#rpc) | new module | [wbs-rpc](https://github.com/WardBeckSystems/RPC.WBSps.ca/tree/main/rust/src) |
-| **M9016 RPC Get and Set** | ONE PARAMETER, READ AND SET BY CALL | [#rpc](https://xtm.wbsps.ca/#rpc) | new module | [wbs-rpc](https://github.com/WardBeckSystems/RPC.WBSps.ca/tree/main/rust/src) |
-| **M9016 RPC Clients** | THE CLIENTS THAT GET EVENTS | [#rpc](https://xtm.wbsps.ca/#rpc) | new module | [wbs-rpc](https://github.com/WardBeckSystems/RPC.WBSps.ca/tree/main/rust/src) |
-| **M9016 RPC Calls** | THE LAST CALLS AND THEIR TIMES | [#rpc](https://xtm.wbsps.ca/#rpc) | new module | [wbs-rpc](https://github.com/WardBeckSystems/RPC.WBSps.ca/tree/main/rust/src) |
+| **M9016 RPC Server** | XML-RPC AND JSON-RPC FOR EVERY PARAMETER | [#rpc](https://xtm.wbsps.ca/#rpc) | new module | [wbs-rpc](https://github.com/WardBeckSystems/M9016-RPC.WBSps.ca/tree/main/rust/src) |
+| **M9016 RPC Modules** | THE MODULES THAT CLIENTS CAN REACH | [#rpc](https://xtm.wbsps.ca/#rpc) | new module | [wbs-rpc](https://github.com/WardBeckSystems/M9016-RPC.WBSps.ca/tree/main/rust/src) |
+| **M9016 RPC Objects** | THE PARAMETERS OF ONE MODULE | [#rpc](https://xtm.wbsps.ca/#rpc) | new module | [wbs-rpc](https://github.com/WardBeckSystems/M9016-RPC.WBSps.ca/tree/main/rust/src) |
+| **M9016 RPC Get and Set** | ONE PARAMETER, READ AND SET BY CALL | [#rpc](https://xtm.wbsps.ca/#rpc) | new module | [wbs-rpc](https://github.com/WardBeckSystems/M9016-RPC.WBSps.ca/tree/main/rust/src) |
+| **M9016 RPC Clients** | THE CLIENTS THAT GET EVENTS | [#rpc](https://xtm.wbsps.ca/#rpc) | new module | [wbs-rpc](https://github.com/WardBeckSystems/M9016-RPC.WBSps.ca/tree/main/rust/src) |
+| **M9016 RPC Calls** | THE LAST CALLS AND THEIR TIMES | [#rpc](https://xtm.wbsps.ca/#rpc) | new module | [wbs-rpc](https://github.com/WardBeckSystems/M9016-RPC.WBSps.ca/tree/main/rust/src) |
 <!-- /made:top -->
 
 Remote procedure calls for every NMOS IS-12 parameter of the Ward-Beck Audio Tap: the classic gets and sets, over
@@ -172,7 +172,7 @@ All of them, with their values now: `GET /api/params`.
 <!-- made:hooks -->
 ### DSP and engine
 
-Crate [`wbs-rpc`](https://github.com/WardBeckSystems/RPC.WBSps.ca/tree/main/rust/src)
+Crate [`wbs-rpc`](https://github.com/WardBeckSystems/M9016-RPC.WBSps.ca/tree/main/rust/src)
 
 <details>
 <summary>36 public items</summary>
