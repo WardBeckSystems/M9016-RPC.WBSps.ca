@@ -1,8 +1,9 @@
 {
   "modules": [
     {
-      "model": "XML-RPC",
+      "model": "M9016",
       "name": "RPC Server",
+      "foot": "RPC SERVER",
       "does": "XML-RPC AND JSON-RPC FOR EVERY PARAMETER",
       "view": "rpc",
       "archive": null,
@@ -17,8 +18,9 @@
       ]
     },
     {
-      "model": null,
-      "name": "MODULES",
+      "model": "M9016",
+      "name": "RPC Modules",
+      "foot": "MODULES",
       "does": "THE MODULES THAT CLIENTS CAN REACH",
       "view": "rpc",
       "archive": null,
@@ -33,8 +35,9 @@
       ]
     },
     {
-      "model": null,
-      "name": "OBJECTS",
+      "model": "M9016",
+      "name": "RPC Objects",
+      "foot": "OBJECTS",
       "does": "THE PARAMETERS OF ONE MODULE",
       "view": "rpc",
       "archive": null,
@@ -49,8 +52,9 @@
       ]
     },
     {
-      "model": null,
-      "name": "GET · SET",
+      "model": "M9016",
+      "name": "RPC Get and Set",
+      "foot": "GET · SET",
       "does": "ONE PARAMETER, READ AND SET BY CALL",
       "view": "rpc",
       "archive": null,
@@ -61,13 +65,15 @@
       "guide": [
         "PICK a parameter in the list beside it.",
         "PUSH GET to read it.",
-        "PUSH SET to type a new value.",
+        "TURN control on at the server module.",
+        "PUSH SET, or ON, or OFF.",
         "WATCH ANSWER show what the server said."
       ]
     },
     {
-      "model": null,
-      "name": "CLIENTS",
+      "model": "M9016",
+      "name": "RPC Clients",
+      "foot": "CLIENTS",
       "does": "THE CLIENTS THAT GET EVENTS",
       "view": "rpc",
       "archive": null,
@@ -83,8 +89,9 @@
       ]
     },
     {
-      "model": null,
-      "name": "CALLS",
+      "model": "M9016",
+      "name": "RPC Calls",
+      "foot": "CALLS",
       "does": "THE LAST CALLS AND THEIR TIMES",
       "view": "rpc",
       "archive": null,
@@ -93,7 +100,7 @@
       "engine": { "plugin": "rpc", "device": "server" },
       "io": { "in": "data", "out": "data" },
       "guide": [
-        "PUSH GET on a parameter to make a call.",
+        "MAKE a call from your client.",
         "WATCH LAST CALLS. The new call is first.",
         "WATCH the line end: time, or fault number."
       ]
