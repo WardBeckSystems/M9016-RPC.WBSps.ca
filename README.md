@@ -1,10 +1,288 @@
 # M9016 RPC
 
+<!-- made:top -->
+| Module | What it does | Live module | Archive document | Core code |
+|---|---|---|---|---|
+| **M9016 RPC Server** | XML-RPC AND JSON-RPC FOR EVERY PARAMETER | [#rpc](https://xtm.wbsps.ca/#rpc) | new module | [wbs-rpc](https://github.com/WardBeckSystems/RPC.WBSps.ca/tree/main/rust/src) |
+| **M9016 RPC Modules** | THE MODULES THAT CLIENTS CAN REACH | [#rpc](https://xtm.wbsps.ca/#rpc) | new module | [wbs-rpc](https://github.com/WardBeckSystems/RPC.WBSps.ca/tree/main/rust/src) |
+| **M9016 RPC Objects** | THE PARAMETERS OF ONE MODULE | [#rpc](https://xtm.wbsps.ca/#rpc) | new module | [wbs-rpc](https://github.com/WardBeckSystems/RPC.WBSps.ca/tree/main/rust/src) |
+| **M9016 RPC Get and Set** | ONE PARAMETER, READ AND SET BY CALL | [#rpc](https://xtm.wbsps.ca/#rpc) | new module | [wbs-rpc](https://github.com/WardBeckSystems/RPC.WBSps.ca/tree/main/rust/src) |
+| **M9016 RPC Clients** | THE CLIENTS THAT GET EVENTS | [#rpc](https://xtm.wbsps.ca/#rpc) | new module | [wbs-rpc](https://github.com/WardBeckSystems/RPC.WBSps.ca/tree/main/rust/src) |
+| **M9016 RPC Calls** | THE LAST CALLS AND THEIR TIMES | [#rpc](https://xtm.wbsps.ca/#rpc) | new module | [wbs-rpc](https://github.com/WardBeckSystems/RPC.WBSps.ca/tree/main/rust/src) |
+<!-- /made:top -->
+
 Remote procedure calls for every NMOS IS-12 parameter of the Ward-Beck Audio Tap: the classic gets and sets, over
 XML-RPC and JSON-RPC 2.0. In the XTM: CONTROL → RPC. The number is the
 port that the server listens on. The shape follows a Riedel RRCS server (as
 [jlommori/riedel_rrcs](https://github.com/jlommori/riedel_rrcs) drives one): every call's first param is a TransKey,
 echoed back first; clients register their own XML-RPC server for events and are called back.
+
+## Front
+
+<!-- made:front -->
+<img src="docs/front.png" alt="The front of the M9016 RPC Server" height="420">
+<img src="docs/front-m9016-modules.png" alt="The front of the M9016 RPC Modules" height="420">
+<img src="docs/front-m9016-objects.png" alt="The front of the M9016 RPC Objects" height="420">
+<img src="docs/front-m9016-get-set.png" alt="The front of the M9016 RPC Get and Set" height="420">
+<img src="docs/front-m9016-clients.png" alt="The front of the M9016 RPC Clients" height="420">
+<img src="docs/front-m9016-calls.png" alt="The front of the M9016 RPC Calls" height="420">
+<!-- /made:front -->
+
+## In its bucket
+
+<!-- made:bucket -->
+<img src="docs/bucket.png" alt="The whole bucket: RPC in the XTM" width="100%">
+<!-- /made:bucket -->
+
+## How to use
+
+<!-- made:use -->
+Open the XTM at [#rpc](https://xtm.wbsps.ca/#rpc). The [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap) must run on the same computer.
+
+**M9016 RPC Server**
+
+1. WATCH PORT. Clients call this port.
+2. PUSH CONTROL to let clients set values.
+3. WATCH CALLS count up when a client calls.
+
+**M9016 RPC Modules**
+
+1. PICK a module in IS-12 DEVICES.
+2. PUSH DOWN to see more modules.
+3. WATCH its line turn green.
+
+**M9016 RPC Objects**
+
+1. PICK a parameter in the list.
+2. PUSH DOWN to see more parameters.
+3. WATCH its line turn green. The value follows.
+
+**M9016 RPC Get and Set**
+
+1. PICK a parameter in the list beside it.
+2. PUSH GET to read it.
+3. TURN control on at the server module.
+4. PUSH SET, or ON, or OFF.
+5. WATCH ANSWER show what the server said.
+
+**M9016 RPC Clients**
+
+1. WATCH EVENTS TO. Each line is one client.
+2. PUSH a line to open its menu.
+3. PICK DROP CLIENT to stop its events.
+4. WATCH its line go away.
+
+**M9016 RPC Calls**
+
+1. SET a value from your own client.
+2. WATCH LAST CALLS. The new call is first.
+3. WATCH the line end: time, or fault number.
+<!-- /made:use -->
+
+## Controls
+
+Six modules make the bucket (web/, CONTROL → RPC). Each one shows M9016; the name at its foot tells them apart.
+
+| Module | What |
+|---|---|
+| RPC SERVER | the port (green while served), where it is served, CONTROL, the counts |
+| MODULES | every module with parameters (its IS-12 device); the picked one green |
+| OBJECTS (2 wide) | the picked module's parameters and their values, live; the picked one green |
+| GET · SET (2 wide) | the picked parameter: its path, range and procedures, GET, SET (ON / OFF, its options, − SET +, typed), FIRE; the answer with its TransKey, a fault in blinking yellow |
+| CLIENTS | the clients registered for events (click one to drop it) |
+| CALLS (2 wide) | the last calls: procedure, from, time or fault |
+
+## Ins and outs
+
+<!-- made:io -->
+In: data only, no audio; out: data only, no audio.
+
+Control by a protocol: each line of [Parameters](#parameters) has the same path in NMOS IS-12, NMOS IS-07 (a tally), Ember+ and SMPTE ST 2138. By RPC, `rpc/control` is `GetRpcControl`.
+<!-- /made:io -->
+
+## API
+
+<!-- made:api -->
+The Tap answers on `http://localhost:8467`. The answers below are from a Tap with no settings, cut where "…" stands. Send a body with `curl -s localhost:8467/<route> -d '<body>'`.
+
+**`GET /api/rpc`**
+
+```json
+{
+  "port": 9016,
+  "serving": true,
+  "local_only": true,
+  "control": false,
+  "protocol": "WBS RPC 1.0",
+  "procedures": 21905,
+  "parameters": 11073,
+  "modules": 29,
+  "requests": 0,
+  "faults": 0,
+  "clients": [],
+  "calls": [],
+  "events": []
+}
+```
+
+**`POST /api/rpc`**. The answer is the new state, as `GET` gives it.
+
+```jsonc
+{"control":true}
+{"call":{"method":"GetAlive","params":["C1"]}}
+   → { "result": { "TransKey": "C1", "Alive": true } }
+```
+
+**`GET /api/rpc/methods`**
+
+```json
+{
+  "methods": [
+    {
+      "name": "GetAlive",
+      "signature": "struct string",
+      "help": "Is the server there: {TransKey, Alive: true}."
+    },
+    "… 21868 more"
+  ]
+}
+```
+<!-- /made:api -->
+
+## Parameters
+
+<!-- made:params -->
+| Path | Label | Kind | Range | Unit | Step |  |
+|---|---|---|---|---|---|---|
+| `rpc/control` | RPC · CONTROL | bool | true, false | – | – | get |
+
+All of them, with their values now: `GET /api/params`.
+<!-- /made:params -->
+
+## Hooks and handles
+
+<!-- made:hooks -->
+### DSP and engine
+
+Crate [`wbs-rpc`](https://github.com/WardBeckSystems/RPC.WBSps.ca/tree/main/rust/src)
+
+<details>
+<summary>35 public items</summary>
+
+| Public item | What it does |
+|---|---|
+| `struct Client` (`events`) | A client registered for events: an XML-RPC server that is called back. |
+| `fn url(&self) -> String` (`events`, `Client`) | The address that the events go to. |
+| `fn count() -> usize` (`events`) | How many clients are registered. |
+| `fn add(host: &str, port: u16, path: &str, tk: Value, filter: Option<Vec<String>>) -> u64` (`events`) | A client registered (the same host, port and path again: its TransKey and filter replaced). |
+| `fn remove(host: &str, port: u16, path: &str) -> usize` (`events`) | Clients at host:port path stopped (path "" = any). |
+| `fn drop_id(id: u64) -> bool` (`events`) | A client stopped by its id (the face's DROP). |
+| `fn list() -> Vec<Value>` (`events`) | Every client as JSON, for GET /api/rpc. |
+| `type Out = Result<Value, (i64, String)>` (`methods`) | What a procedure gives: its answer, or a fault as (code, message). |
+| `fn camel(path: &str) -> String` (`methods`) | A path as a procedure's name: its words and numbers, each word capitalised ("faders/3/level" → "Faders3Level"). |
+| `fn names(p: &Param) -> (Option<String>, Option<String>)` (`methods`) | What the parameter's own procedures are: (Get…, Set…) or (None, Fire…) for an action. |
+| `fn describe(p: &Param, value: &Value, rev: u64) -> Value` (`methods`) | A parameter described (GetObjectProperty, the face's browser). |
+| `const GENERIC: &[(&str, &str, &str)]` (`methods`) | The generic procedures: name, signature (return then params, XML-RPC introspection), help. |
+| `fn list() -> Vec<Value>` (`methods`) | Every procedure: the generic ones, then each parameter's. |
+| `fn dispatch(c: &Call, name: &str, p: &[Value]) -> Out` (`methods`) | One call, answered. |
+| `fn plug()` | Plug RPC into the host. |
+| `fn answer(from: &str, body: &str) -> (&'static str, String)` (`server`) | One body answered: (content type, body). |
+| `fn serve(l: TcpListener)` (`server`) | Serve forever on `l`. |
+| `type Res<T> = Result<T, String>` (`xml`) | A parse error, said plainly. |
+| `fn escape(s: &str) -> String` (`xml`) | A text made safe for XML (& &lt; > "). |
+| `fn parse_call(s: &str) -> Res<(String, Vec<Value>)>` (`xml`) | A &lt;methodCall>: its method name and params. |
+| `fn parse_response(s: &str) -> Res<Result<Value, (i64, String)>>` (`xml`) | A &lt;methodResponse>: its one value, or its fault as (code, string). |
+| `fn value_xml(v: &Value) -> String` (`xml`) | A JSON value as an XML-RPC &lt;value>. |
+| `fn response(v: &Value) -> String` (`xml`) | A &lt;methodResponse> with one value. |
+| `fn fault(code: i64, msg: &str) -> String` (`xml`) | A &lt;methodResponse> with a fault. |
+| `fn call(method: &str, params: &[Value]) -> String` (`xml`) | A &lt;methodCall>: the procedure and its params (the TransKey first). |
+| `const PROTOCOL: &str = "WBS RPC 1.0"` | This protocol's name and version (GetVersion). |
+| `struct Call` | Who called (an IP, or "XTM" for the face's own calls). |
+| `fn port() -> u16` | The port that the server listens on: WBS_RPC_PORT, else 9016. |
+| `fn quiet() -> bool` | Serve this machine only: the install profile announces nothing, or a dry run (WBS_RPC_LIVE=1: every interface). |
+| `fn control() -> bool` | CONTROL: Set and Fire work only while it is on. |
+| `fn serving() -> Option<(u16, bool)>` | (port, this machine only) while served. |
+| `fn start()` | Binds the port and serves on a thread of its own. |
+| `fn devices() -> Vec<wbs_plugin::Device>` | Its device for GET /api/plugins: the server. |
+| `fn status() -> Value` | GET /api/rpc |
+| `fn post(d: &Map<String, Value>) -> Result<Value, String>` | POST /api/rpc |
+
+</details>
+
+### Face
+
+| Export | File | What it is |
+|---|---|---|
+| `class RpcView` | [web/index.ts](web/index.ts) | – |
+| `const rpc` | [web/rpc.ts](web/rpc.ts) | – |
+
+`data-*` handles (the code looks for them): `data-rpc`, `data-rpc-answer`, `data-rpc-client`, `data-rpc-down`, `data-rpc-get`, `data-rpc-mod`, `data-rpc-obj`, `data-rpc-part`, `data-rpc-scroll`, `data-rpc-set`, `data-rpc-up`, `data-v`.
+
+`data-*` marks (the face writes them; the XTM's shell or CSS reads them): `data-rack-units`, `data-title`.
+<!-- /made:hooks -->
+
+## Build with it
+
+<!-- made:build -->
+The crate `wbs-rpc` is a member of the workspace of the [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap), where this repo is `modules/RPC.WBSps.ca`. It builds there, not alone. Another crate of the workspace uses it with:
+
+```toml
+[dependencies]
+wbs-rpc = { path = "../../RPC.WBSps.ca/rust" }
+```
+
+The example [rust/examples/use_it.rs](rust/examples/use_it.rs):
+
+```rust
+//! One call through the RPC server, with no Tap and no socket: XML-RPC text in, XML-RPC text out.
+
+use serde_json::json;
+use wbs_rpc::{server, xml};
+
+fn main() {
+    // The first param of every call is the client's TransKey. The answer gives it back.
+    let call = xml::call("GetVersion", &[json!("C0000000001")]);
+    let (_type, answer) = server::answer("127.0.0.1", &call);
+    let version = xml::parse_response(&answer).unwrap().unwrap();
+    assert_eq!(version["TransKey"], "C0000000001");
+    println!("{version}");
+}
+```
+
+Build and test:
+
+```sh
+git clone --recurse-submodules https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap && cd Ward-Beck-Audio-Tap
+cargo test -p wbs-rpc
+cargo run -p wbs-rpc --example use_it
+
+# the face, in the XTM
+git clone --recurse-submodules https://github.com/WardBeckSystems/XTM.WBSps.ca && cd XTM.WBSps.ca
+npm install && npx vite
+```
+<!-- /made:build -->
+
+## Reuse it
+
+<!-- made:reuse -->
+- **As a Tap plugin**: `wbs-rpc` plugs into the Audio Tap. Put it in the dependencies of `host/`; the host finds its `plug()`. Leave it out, and the Tap runs without it.
+- **As a face**: the XTM mounts this repo as `RPC.WBSps.ca/`. The face imports the parts that it shares (the module shell, the dot screens) from the `src/` of the XTM, so it runs inside the XTM or a page with that folder. The XTM uses it so (`src/app.ts`):
+
+  ```ts
+  mountLazy(rpcStageEl, () => import('../RPC.WBSps.ca/web'), (m, el) => new m.RpcView(el).build());
+  ```
+- **Licence**: Apache 2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)). Keep the notices. Ward-Beck Systems is a trademark; the licence does not cover the name.
+<!-- /made:reuse -->
+
+## Test
+
+<!-- made:test -->
+The tests and the procedure by hand: [TEST.md](TEST.md). From the XTM's folder:
+
+```sh
+node tools/module-test.mjs RPC.WBSps.ca
+```
+<!-- /made:test -->
 
 ## The server (rust/, crate `wbs-rpc`)
 
@@ -100,19 +378,6 @@ Without a Tap: `WBS_RPC_PORT=19016 WBS_RPC_LIVE=0 cargo run -p wbs-rpc --example
     POST /api/rpc          {"control": bool} | {"drop": client id}
                            | {"call": {"method", "params": [TransKey, …]}} → {result} or {fault: {code, message}}
 
-## Controls
-
-Six modules make the bucket (web/, CONTROL → RPC). Each one shows M9016; the name at its foot tells them apart.
-
-| Module | What |
-|---|---|
-| RPC SERVER | the port (green while served), where it is served, CONTROL, the counts |
-| MODULES | every module with parameters (its IS-12 device); the picked one green |
-| OBJECTS (2 wide) | the picked module's parameters and their values, live; the picked one green |
-| GET · SET (2 wide) | the picked parameter: its path, range and procedures, GET, SET (ON / OFF, its options, − SET +, typed), FIRE; the answer with its TransKey, a fault in blinking yellow |
-| CLIENTS | the clients registered for events (click one to drop it) |
-| CALLS (2 wide) | the last calls: procedure, from, time or fault |
-
 ## Files
 
 | File | Job |
@@ -132,8 +397,6 @@ Six modules make the bucket (web/, CONTROL → RPC). Each one shows M9016; the n
 * Tap: `modules/RPC.WBSps.ca` (`rust/` is a workspace member; the host plugs it in from its dependencies).
 * XTM: `RPC.WBSps.ca/`. `RpcView` mounts in `src/app.ts` on `#rpcStage`; `web/rpc.css` is imported in
   `css/xtm.css`; the footer key is in the CONTROL drop-up.
-
-Tests: [TEST.md](TEST.md).
 
 ## Licence
 
