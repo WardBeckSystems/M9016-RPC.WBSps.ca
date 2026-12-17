@@ -25,8 +25,8 @@ const esc = (v: unknown): string =>
 /** The model number on every module of this bucket: the port that the server listens on. */
 const MODEL = 'M9016';
 const MOD_ROWS = 16;
-const OBJ_ROWS = 18;
-const CALL_ROWS = 22;
+const OBJ_ROWS = 16;
+const CALL_ROWS = 17;
 const CLIENT_ROWS = 8;
 
 /** a value as a screen shows it, at most `n` characters */
