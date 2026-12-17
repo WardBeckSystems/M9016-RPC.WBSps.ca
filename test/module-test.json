@@ -1,6 +1,6 @@
 {
   "views": [
-    {"view": "rpc", "minModules": 6, "selectors": {".rpc-mod": 6}}
+    {"view": "rpc", "minModules": 6, "models": ["M9016"], "selectors": {".rpc-mod": 6}}
   ],
   "rust": {"crates": ["wbs-rpc"]},
   "api": [

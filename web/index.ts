@@ -1,11 +1,11 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
 /**
- * The RPC rack (CONTROL → RPC; user, 2026-12-12: "a control rack created called RPC: the remote procedure calls for
+ * M9016, the RPC bucket (CONTROL → RPC; user, 2026-12-12: "a control rack created called RPC: the remote procedure calls for
  * all of the IS-12 parameters … the classic gets and sets"). The Tap serves them (this repo's rust/: XML-RPC and
  * JSON-RPC 2.0 on :9016, every call's first param a TransKey, as Riedel's RRCS); this rack is the server's face and a
  * client of its own.
  *
- *   SERVER      the port, CONTROL (Set and Fire only while on), counts
+ *   RPC SERVER  the port, CONTROL (Set and Fire only while on), counts
  *   MODULES     every module with parameters (its IS-12 device); the one picked green
  *   OBJECTS     the picked module's parameters, their values live; the one picked green
  *   GET · SET   the picked parameter's procedures (GetX, SetX or FireX), GET, SET (ON / OFF, its options, a number
@@ -22,6 +22,8 @@ import { rpc, type RpcParam } from './rpc';
 
 const esc = (v: unknown): string =>
   String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+/** The model number on every module of this bucket: the port that the server listens on. */
+const MODEL = 'M9016';
 const MOD_ROWS = 16;
 const OBJ_ROWS = 18;
 const CALL_ROWS = 22;
@@ -58,12 +60,12 @@ export class RpcView {
 
   build(): this {
     this.el.innerHTML = `<div class="wbs-bay ir-bay rpc-bay">
-      ${this.shell('server', 1, 'SERVER', 'XML-RPC')}
-      ${this.shell('modules', 1, 'MODULES', '')}
-      ${this.shell('objects', 2, 'OBJECTS', '')}
-      ${this.shell('proc', 2, 'GET · SET', '')}
-      ${this.shell('clients', 1, 'CLIENTS', '')}
-      ${this.shell('calls', 2, 'CALLS', '')}
+      ${this.shell('server', 1, 'RPC SERVER')}
+      ${this.shell('modules', 1, 'MODULES')}
+      ${this.shell('objects', 2, 'OBJECTS')}
+      ${this.shell('proc', 2, 'GET · SET')}
+      ${this.shell('clients', 1, 'CLIENTS')}
+      ${this.shell('calls', 2, 'CALLS')}
     </div>`;
     rpc.onChange(() => this.paint());
     this.el.querySelectorAll('.rpc-mod').forEach((m) => rpc.watch(m));
@@ -75,9 +77,9 @@ export class RpcView {
     return this;
   }
 
-  private shell(id: string, w: number, does: string, model: string): string {
-    return `<section class="wbs-mod ir-mod rpc-mod rpc-${id}" data-rack-units="${w}" style="--rack-units:${w}" aria-label="RPC ${does}">
-      <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>${model}</span></div>
+  private shell(id: string, w: number, does: string): string {
+    return `<section class="wbs-mod ir-mod rpc-mod rpc-${id}" data-rack-units="${w}" style="--rack-units:${w}" aria-label="${MODEL} ${does}">
+      <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>${MODEL}</span></div>
       <div class="rpc-body" data-rpc-part="${id}"></div>
       <div class="wbs-mod-does">${does}</div>
     </section>`;

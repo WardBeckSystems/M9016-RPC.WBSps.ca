@@ -78,6 +78,7 @@ impl<'a> Cur<'a> {
     }
 }
 
+/// A text made safe for XML (& < > ").
 pub fn escape(s: &str) -> String {
     let mut o = String::with_capacity(s.len());
     for c in s.chars() {
@@ -265,16 +266,19 @@ fn write(v: &Value, o: &mut String) {
     o.push_str("</value>");
 }
 
+/// A JSON value as an XML-RPC <value>.
 pub fn value_xml(v: &Value) -> String {
     let mut o = String::new();
     write(v, &mut o);
     o
 }
 
+/// A <methodResponse> with one value.
 pub fn response(v: &Value) -> String {
     format!("<?xml version=\"1.0\"?>\n<methodResponse><params><param>{}</param></params></methodResponse>\n", value_xml(v))
 }
 
+/// A <methodResponse> with a fault.
 pub fn fault(code: i64, msg: &str) -> String {
     let mut m = Map::new();
     m.insert("faultCode".into(), code.into());
@@ -282,6 +286,7 @@ pub fn fault(code: i64, msg: &str) -> String {
     format!("<?xml version=\"1.0\"?>\n<methodResponse><fault>{}</fault></methodResponse>\n", value_xml(&Value::Object(m)))
 }
 
+/// A <methodCall>: the procedure and its params (the TransKey first).
 pub fn call(method: &str, params: &[Value]) -> String {
     let mut o = format!("<?xml version=\"1.0\"?>\n<methodCall><methodName>{}</methodName><params>", escape(method));
     for p in params {

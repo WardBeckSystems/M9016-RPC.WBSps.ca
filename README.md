@@ -1,7 +1,8 @@
-# RPC
+# M9016 RPC
 
 Remote procedure calls for every NMOS IS-12 parameter of the Ward-Beck Audio Tap: the classic gets and sets, over
-XML-RPC and JSON-RPC 2.0. In the XTM: CONTROL → RPC. The shape follows a Riedel RRCS server (as
+XML-RPC and JSON-RPC 2.0. In the XTM: CONTROL → RPC. The number is the
+port that the server listens on. The shape follows a Riedel RRCS server (as
 [jlommori/riedel_rrcs](https://github.com/jlommori/riedel_rrcs) drives one): every call's first param is a TransKey,
 echoed back first; clients register their own XML-RPC server for events and are called back.
 
@@ -106,16 +107,32 @@ Without a Tap: `WBS_RPC_PORT=19016 WBS_RPC_LIVE=0 cargo run -p wbs-rpc --example
     POST /api/rpc          {"control": bool} | {"drop": client id}
                            | {"call": {"method", "params": [TransKey, …]}} → {result} or {fault: {code, message}}
 
-## The face (web/, the XTM's CONTROL → RPC bucket)
+## Controls
+
+Six modules make the bucket (web/, CONTROL → RPC). Each one shows M9016; the name at its foot tells them apart.
 
 | Module | What |
 |---|---|
-| SERVER | the port (green while served), where it is served, CONTROL, the counts |
+| RPC SERVER | the port (green while served), where it is served, CONTROL, the counts |
 | MODULES | every module with parameters (its IS-12 device); the picked one green |
 | OBJECTS (2 wide) | the picked module's parameters and their values, live; the picked one green |
 | GET · SET (2 wide) | the picked parameter: its path, range and procedures, GET, SET (ON / OFF, its options, − SET +, typed), FIRE; the answer with its TransKey, a fault in blinking yellow |
 | CLIENTS | the clients registered for events (click one to drop it) |
 | CALLS (2 wide) | the last calls: procedure, from, time or fault |
+
+## Files
+
+| File | Job |
+|---|---|
+| `rust/src/lib.rs` | The state, CONTROL, `/api/rpc` and the start of the server |
+| `rust/src/server.rs` | HTTP, XML-RPC and JSON-RPC: one body in, one answer out |
+| `rust/src/methods.rs` | Every procedure: the generic ones and those of each parameter |
+| `rust/src/events.rs` | The clients registered for events, and their calls back |
+| `rust/src/xml.rs` | The XML-RPC codec |
+| `rust/examples/use_it.rs` | One call with no Tap and no socket |
+| `rust/examples/demo.rs` | The server alone, with one demo module |
+| `web/index.ts`, `web/rpc.ts`, `web/rpc.css` | The faces, their client of the Tap, their styles |
+| `module.json` | The cards of the six modules, for the board and the README |
 
 ## Where it is mounted
 

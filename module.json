@@ -1,0 +1,109 @@
+{
+  "modules": [
+    {
+      "model": "M9016",
+      "name": "RPC Server",
+      "foot": "RPC SERVER",
+      "does": "XML-RPC AND JSON-RPC FOR EVERY PARAMETER",
+      "view": "rpc",
+      "archive": null,
+      "from": null,
+      "core": { "repo": "WardBeckSystems/RPC.WBSps.ca", "path": "rust/src", "crate": "wbs-rpc" },
+      "engine": { "plugin": "rpc", "device": "server" },
+      "io": { "in": "data", "out": "data" },
+      "guide": [
+        "WATCH PORT. Clients call this port.",
+        "PUSH CONTROL to let clients set values.",
+        "WATCH CALLS count up when a client calls."
+      ]
+    },
+    {
+      "model": "M9016",
+      "name": "RPC Modules",
+      "foot": "MODULES",
+      "does": "THE MODULES THAT CLIENTS CAN REACH",
+      "view": "rpc",
+      "archive": null,
+      "from": null,
+      "core": { "repo": "WardBeckSystems/RPC.WBSps.ca", "path": "rust/src", "crate": "wbs-rpc" },
+      "engine": { "plugin": "rpc", "device": "server" },
+      "io": { "in": "data", "out": "data" },
+      "guide": [
+        "PICK a module in IS-12 DEVICES.",
+        "PUSH DOWN to see more modules.",
+        "WATCH its line turn green."
+      ]
+    },
+    {
+      "model": "M9016",
+      "name": "RPC Objects",
+      "foot": "OBJECTS",
+      "does": "THE PARAMETERS OF ONE MODULE",
+      "view": "rpc",
+      "archive": null,
+      "from": null,
+      "core": { "repo": "WardBeckSystems/RPC.WBSps.ca", "path": "rust/src", "crate": "wbs-rpc" },
+      "engine": { "plugin": "rpc", "device": "server" },
+      "io": { "in": "data", "out": "data" },
+      "guide": [
+        "PICK a parameter in the list.",
+        "PUSH DOWN to see more parameters.",
+        "WATCH its line turn green. The value follows."
+      ]
+    },
+    {
+      "model": "M9016",
+      "name": "RPC Get and Set",
+      "foot": "GET · SET",
+      "does": "ONE PARAMETER, READ AND SET BY CALL",
+      "view": "rpc",
+      "archive": null,
+      "from": null,
+      "core": { "repo": "WardBeckSystems/RPC.WBSps.ca", "path": "rust/src", "crate": "wbs-rpc" },
+      "engine": { "plugin": "rpc", "device": "server" },
+      "io": { "in": "data", "out": "data" },
+      "guide": [
+        "PICK a parameter in the list beside it.",
+        "PUSH GET to read it.",
+        "TURN control on at the server module.",
+        "PUSH SET, or ON, or OFF.",
+        "WATCH ANSWER show what the server said."
+      ]
+    },
+    {
+      "model": "M9016",
+      "name": "RPC Clients",
+      "foot": "CLIENTS",
+      "does": "THE CLIENTS THAT GET EVENTS",
+      "view": "rpc",
+      "archive": null,
+      "from": null,
+      "core": { "repo": "WardBeckSystems/RPC.WBSps.ca", "path": "rust/src", "crate": "wbs-rpc" },
+      "engine": { "plugin": "rpc", "device": "server" },
+      "io": { "in": "data", "out": "data" },
+      "guide": [
+        "WATCH EVENTS TO. Each line is one client.",
+        "PUSH a line to open its menu.",
+        "PICK DROP CLIENT to stop its events.",
+        "WATCH its line go away."
+      ]
+    },
+    {
+      "model": "M9016",
+      "name": "RPC Calls",
+      "foot": "CALLS",
+      "does": "THE LAST CALLS AND THEIR TIMES",
+      "view": "rpc",
+      "archive": null,
+      "from": null,
+      "core": { "repo": "WardBeckSystems/RPC.WBSps.ca", "path": "rust/src", "crate": "wbs-rpc" },
+      "engine": { "plugin": "rpc", "device": "server" },
+      "io": { "in": "data", "out": "data" },
+      "guide": [
+        "SET a value from your own client.",
+        "WATCH LAST CALLS. The new call is first.",
+        "WATCH the line end: time, or fault number."
+      ]
+    }
+  ]
+}

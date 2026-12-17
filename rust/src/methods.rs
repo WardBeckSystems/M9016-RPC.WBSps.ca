@@ -13,16 +13,24 @@ use wbs_plugin::params::{self, Kind, Param};
 
 /// XML-RPC fault codes (JSON-RPC: the same numbers as `error.code`).
 pub mod fault {
+    /// No such procedure.
     pub const NO_METHOD: i64 = 1;
+    /// The TransKey is missing, or a param has the wrong type.
     pub const BAD_PARAMS: i64 = 2;
+    /// No such parameter.
     pub const NO_OBJECT: i64 = 3;
+    /// CONTROL is off: read only.
     pub const CONTROL_OFF: i64 = 4;
+    /// The module refused the set.
     pub const SET_FAILED: i64 = 5;
+    /// The parameter is read only.
     pub const READ_ONLY: i64 = 6;
+    /// Not an XML-RPC methodCall.
     pub const PARSE: i64 = 7;
     pub const CLIENTS_FULL: i64 = 8;
 }
 
+/// What a procedure gives: its answer, or a fault as (code, message).
 pub type Out = Result<Value, (i64, String)>;
 
 fn bad(msg: impl Into<String>) -> (i64, String) {

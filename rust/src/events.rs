@@ -24,6 +24,7 @@ pub const MAX: usize = 16;
 /// Most changes in one ParameterChange.
 const BATCH: usize = 500;
 
+/// A client registered for events: an XML-RPC server that is called back.
 pub struct Client {
     pub id: u64,
     pub host: String,
@@ -40,6 +41,7 @@ pub struct Client {
 }
 
 impl Client {
+    /// The address that the events go to.
     pub fn url(&self) -> String {
         let h = if self.host.contains(':') && !self.host.starts_with('[') { format!("[{}]", self.host) } else { self.host.clone() };
         format!("http://{h}:{}{}", self.port, self.path)
@@ -58,6 +60,7 @@ fn clients() -> &'static Mutex<Vec<Shared>> {
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
+/// How many clients are registered.
 pub fn count() -> usize {
     lock(clients()).len()
 }
@@ -115,6 +118,7 @@ pub fn drop_id(id: u64) -> bool {
     before != list.len()
 }
 
+/// Every client as JSON, for GET /api/rpc.
 pub fn list() -> Vec<Value> {
     lock(clients())
         .iter()
