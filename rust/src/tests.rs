@@ -211,6 +211,58 @@ fn a_registered_client_is_called_back() {
 }
 
 #[test]
+fn a_client_registers_only_itself() {
+    setup();
+    let _t = lock(&TURNS);
+    let reg = |from: &str, host: &str| {
+        let r = methods::dispatch(&Call { from: from.into() }, "RegisterForAllEvents", &[json!("H"), json!(9), json!("/own"), json!(host)]);
+        if r.is_ok() {
+            methods::dispatch(&Call { from: from.into() }, "UnregisterForAllEvents", &[json!("H"), json!(9), json!("/own"), json!(host)]).unwrap();
+        }
+        r.map(|_| ()).map_err(|e| e.0)
+    };
+    let before = events::count();
+    for (from, host) in [
+        ("10.0.0.9", "10.0.0.5"),
+        ("10.0.0.9", "127.0.0.1"),
+        ("10.0.0.9", "localhost"),
+        ("127.0.0.1", "10.0.0.5"),
+        ("127.0.0.1", "plant.example"),
+        ("127.0.0.1", "127.0.0.1@plant.example"),
+        ("XTM", ""),
+        ("XTM", "127.0.0.1"),
+    ] {
+        assert_eq!(reg(from, host), Err(methods::fault::BAD_PARAMS), "{host} from {from}");
+        assert_eq!(events::count(), before, "no client, so no thread");
+    }
+    for (from, host) in [("10.0.0.9", "10.0.0.9"), ("10.0.0.9", ""), ("127.0.0.1", "localhost"), ("127.0.0.1", "127.0.0.1"), ("::1", "127.0.0.1")] {
+        assert_eq!(reg(from, host), Ok(()), "{host} from {from}");
+    }
+    // the same for another's events: they are not stopped
+    assert_eq!(call("UnregisterForAllEvents", &[json!("H"), json!(9), json!("/own"), json!("10.0.0.9")]).unwrap_err().0, methods::fault::BAD_PARAMS);
+}
+
+#[test]
+fn sixteen_clients_and_no_more() {
+    setup();
+    let _t = lock(&TURNS);
+    let reg = |n: usize| call("RegisterForAllEvents", &[json!("F"), json!(9), json!(format!("/full/{n}"))]);
+    assert_eq!(events::count(), 0);
+    for n in 0..events::MAX {
+        reg(n).unwrap();
+    }
+    let e = reg(events::MAX).unwrap_err();
+    assert_eq!(e.0, methods::fault::CLIENTS_FULL);
+    assert!(e.1.contains("16 clients"), "{}", e.1);
+    assert_eq!(events::count(), 16);
+    reg(3).expect("a client that is there registers again");
+    for n in 0..events::MAX {
+        call("UnregisterForAllEvents", &[json!("F"), json!(9), json!(format!("/full/{n}"))]).unwrap();
+    }
+    assert_eq!(events::count(), 0);
+}
+
+#[test]
 fn the_server_answers_over_http() {
     setup();
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -236,5 +288,37 @@ fn the_server_answers_over_http() {
         let mut b = vec![0; len];
         r.read_exact(&mut b).unwrap();
         assert_eq!(xml::parse_response(&String::from_utf8_lossy(&b)).unwrap().unwrap()["TransKey"], json!(tk));
+    }
+}
+
+/// One request on its own line to a server: its whole answer, the headers in lower case.
+fn http(port: u16, head: &str) -> String {
+    let body = xml::call("GetAlive", &[json!("W")]);
+    let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    write!(s, "POST / HTTP/1.1\r\n{head}Connection: close\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+    let mut out = String::new();
+    s.read_to_string(&mut out).unwrap();
+    out.to_ascii_lowercase()
+}
+
+#[test]
+fn only_ward_beck_pages_may_call_and_programs_are_answered() {
+    setup();
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    std::thread::spawn(move || server::serve(l));
+    for (what, head) in [
+        ("another page", "Host: 127.0.0.1\r\nOrigin: https://evil.example\r\n"),
+        ("a page on a rebound name", "Host: evil.example\r\nOrigin: http://evil.example\r\n"),
+        ("a Ward-Beck page under a rebound name", "Host: evil.example\r\nOrigin: https://xtm.wbsps.ca\r\n"),
+    ] {
+        let a = http(port, head);
+        assert!(a.starts_with("http/1.1 403") && !a.contains("access-control") && !a.contains("alive"), "{what}: {a}");
+    }
+    let a = http(port, "Host: 127.0.0.1\r\nOrigin: https://xtm.wbsps.ca\r\n");
+    assert!(a.starts_with("http/1.1 200") && a.contains("access-control-allow-origin: https://xtm.wbsps.ca\r\n"), "{a}");
+    for head in ["Host: studio-pc\r\n", "Host: 192.168.1.5:9016\r\n", ""] {
+        let a = http(port, head);
+        assert!(a.starts_with("http/1.1 200") && a.contains("alive") && !a.contains("access-control"), "no Origin: {a}");
     }
 }

@@ -7,7 +7,8 @@
 //!   ConfigurationChange(TransKey, Parameters)          parameters came or went (a module plugged in)
 //!   GetAlive(TransKey)                                 every 10 s; three failed calls in a row and the client is dropped
 //!
-//! Each client has its own thread, so a slow one never holds the others up.
+//! Each client has its own thread, so a slow one never holds the others up. A client is at the address it calls from
+//! (methods.rs `own_host`), and there are at most MAX of them (Tap #54).
 
 use crate::{lock, xml};
 use serde_json::{json, Value};
@@ -18,6 +19,8 @@ use std::time::{Duration, Instant};
 const TICK: Duration = Duration::from_millis(100);
 const ALIVE: Duration = Duration::from_secs(10);
 const FAILS: u32 = 3;
+/// Most clients at one time. Why: each has a thread and is called every 10 s.
+pub const MAX: usize = 16;
 /// Most changes in one ParameterChange.
 const BATCH: usize = 500;
 
@@ -62,8 +65,9 @@ pub fn count() -> usize {
     lock(clients()).len()
 }
 
-/// A client registered (the same host, port and path again: its TransKey and filter replaced). Its id.
-pub fn add(host: &str, port: u16, path: &str, tk: Value, filter: Option<Vec<String>>) -> u64 {
+/// A client registered (the same host, port and path again: its TransKey and filter replaced). Its id, or None when MAX
+/// clients are registered.
+pub fn add(host: &str, port: u16, path: &str, tk: Value, filter: Option<Vec<String>>) -> Option<u64> {
     let path = if path.starts_with('/') { path.to_string() } else { format!("/{path}") };
     let mut list = lock(clients());
     if let Some(c) = list.iter().find(|c| { let c = lock(c); c.host == host && c.port == port && c.path == path }) {
@@ -71,7 +75,10 @@ pub fn add(host: &str, port: u16, path: &str, tk: Value, filter: Option<Vec<Stri
         g.tk = tk;
         g.filter = filter;
         g.fails = 0;
-        return g.id;
+        return Some(g.id);
+    }
+    if list.len() >= MAX {
+        return None;
     }
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     let c = Arc::new(Mutex::new(Client { id, host: host.into(), port, path, tk, filter, sent: 0, fails: 0, last: None, error: String::new(), gone: false }));
@@ -79,7 +86,7 @@ pub fn add(host: &str, port: u16, path: &str, tk: Value, filter: Option<Vec<Stri
     drop(list);
     crate::event(format!("client {id} registered: {}", lock(&c).url()));
     std::thread::Builder::new().name(format!("rpc-client-{id}")).spawn(move || run(c)).ok();
-    id
+    Some(id)
 }
 
 /// Clients at host:port path stopped (path "" = any). How many.
@@ -124,7 +131,8 @@ pub fn list() -> Vec<Value> {
 }
 
 fn agent() -> ureq::Agent {
-    ureq::AgentBuilder::new().timeout(Duration::from_secs(3)).build()
+    // no redirects: a client's answer must not send the Tap to another address
+    ureq::AgentBuilder::new().timeout(Duration::from_secs(3)).redirects(0).build()
 }
 
 /// One call to the client; its answer's fault (if any) is not a failure, a dead line is.

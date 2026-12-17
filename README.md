@@ -175,14 +175,15 @@ All of them, with their values now: `GET /api/params`.
 Crate [`wbs-rpc`](https://github.com/WardBeckSystems/RPC.WBSps.ca/tree/main/rust/src)
 
 <details>
-<summary>35 public items</summary>
+<summary>36 public items</summary>
 
 | Public item | What it does |
 |---|---|
+| `const MAX: usize = 16` (`events`) | Most clients at one time. |
 | `struct Client` (`events`) | A client registered for events: an XML-RPC server that is called back. |
 | `fn url(&self) -> String` (`events`, `Client`) | The address that the events go to. |
 | `fn count() -> usize` (`events`) | How many clients are registered. |
-| `fn add(host: &str, port: u16, path: &str, tk: Value, filter: Option<Vec<String>>) -> u64` (`events`) | A client registered (the same host, port and path again: its TransKey and filter replaced). |
+| `fn add(host: &str, port: u16, path: &str, tk: Value, filter: Option<Vec<String>>) -> Option<u64>` (`events`) | A client registered (the same host, port and path again: its TransKey and filter replaced). |
 | `fn remove(host: &str, port: u16, path: &str) -> usize` (`events`) | Clients at host:port path stopped (path "" = any). |
 | `fn drop_id(id: u64) -> bool` (`events`) | A client stopped by its id (the face's DROP). |
 | `fn list() -> Vec<Value>` (`events`) | Every client as JSON, for GET /api/rpc. |
@@ -296,7 +297,11 @@ node tools/module-test.mjs RPC.WBSps.ca
 
 `http://<host>:9016/` (`WBS_RPC_PORT`), any path. POST an XML-RPC `methodCall` (`text/xml`), or a JSON-RPC 2.0
 request or batch (`application/json`, `params` an array). Served on every interface while the install profile
-announces, else on this machine only (`WBS_RPC_LIVE=1`: every interface anyway). Any origin may call (CORS).
+announces, else on this machine only (`WBS_RPC_LIVE=1`: every interface anyway).
+
+A web page may call only when it is a Ward-Beck page or a page of this machine, under a host name of this machine: the
+rule of the Tap port (`utils/common/src/guard.rs` of the Tap; `WBS_ALLOW_ORIGINS` and `WBS_ALLOW_HOSTS` add more).
+Another page gets 403 and no CORS headers. A program that sends no `Origin` (a script, a controller) is answered.
 
 **CONTROL** is off by default (kept in `rpc.json` beside the log). While it is off, RPC is read only: Set and Fire
 answer fault 4.
@@ -339,8 +344,10 @@ of its options. `system.listMethods` lists them all; `system.methodHelp` and `sy
 
 ### Events
 
-A registered client is an XML-RPC server (`http://host:port/path`; host is the caller when left out). It is called
-with its TransKey first:
+A registered client is an XML-RPC server (`http://host:port/path`; host is the caller). It is called with its
+TransKey first. A client registers and unregisters only itself: a `host` that is not the caller's own address is fault 2
+(a caller on the Tap's machine may name `localhost` or `127.0.0.1`). There is room for 16 clients (one host may have
+several, each with its own port or path); the next one gets fault 8. A redirect in a client's answer is not followed.
 
 * `ParameterChange(TK, [{Path, Value, Rev}])`: values that changed, together in one call
 * `ControlChange(TK, Control)`: CONTROL turned on or off
@@ -358,6 +365,7 @@ with its TransKey first:
 | 5 | the module refused the set (the message says why) |
 | 6 | the parameter is read only |
 | 7 | not an XML-RPC methodCall |
+| 8 | 16 clients are registered for events: no room for another |
 
 JSON-RPC uses the same codes in `error.code`, plus -32600 and -32700.
 

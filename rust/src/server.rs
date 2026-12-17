@@ -4,16 +4,21 @@
 //!   POST (any path)  an XML-RPC <methodCall> (text/xml) → <methodResponse>
 //!                    a JSON-RPC 2.0 request or batch (a body starting { or [) → its response(s)
 //!   GET  /           what this is, in a line or two (text/plain)
-//!   OPTIONS          CORS: any origin may call (writes still need CONTROL)
+//!   OPTIONS          the CORS preflight
+//!
+//! Web pages: the rule of the Tap port (wbs_common::guard, Tap #53). A request with an `Origin` is answered only for a
+//! Ward-Beck page or a page of this machine, under a host name of this machine; else 403 with no CORS headers. A
+//! request with no `Origin` is a program (a script, a controller), and is answered under any host name: a browser
+//! sends `Origin` on each POST, so a page on a rebound name does not get here that way.
 
 use crate::{methods, xml, Call};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::time::{Duration, Instant};
+use wbs_common::guard::{self, Verdict};
 
 const MAX_BODY: usize = 4 << 20;
-const CORS: &str = "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\nAccess-Control-Allow-Private-Network: true\r\n";
 
 /// One body answered: (content type, body). Each call is logged with how long it took.
 pub fn answer(from: &str, body: &str) -> (&'static str, String) {
@@ -78,15 +83,26 @@ fn reason(s: u16) -> &'static str {
         200 => "OK",
         204 => "No Content",
         400 => "Bad Request",
+        403 => "Forbidden",
         405 => "Method Not Allowed",
         413 => "Payload Too Large",
         _ => "Error",
     }
 }
 
-fn write(s: &mut TcpStream, status: u16, ctype: &str, body: &str, keep: bool) -> bool {
+/// The guard's answer for one request. `local` is the address the caller reached: one of this machine's, so a Ward-Beck
+/// page may name it (the port is served on every interface, WBS_BIND is the Tap port's).
+fn verdict(method: &str, origin: Option<&str>, host: Option<&str>, local: &str) -> Verdict {
+    if origin.is_none() {
+        return Verdict::Allow(guard::cors_headers(None));
+    }
+    guard::check(method, origin, host, &guard::Policy { bind: local.to_string(), ..guard::policy().clone() })
+}
+
+fn write(s: &mut TcpStream, cors: &[(String, String)], status: u16, ctype: &str, body: &str, keep: bool) -> bool {
+    let cors: String = cors.iter().map(|(k, v)| format!("{k}: {v}\r\n")).collect();
     let head = format!(
-        "HTTP/1.1 {status} {}\r\n{CORS}Content-Type: {ctype}; charset=utf-8\r\nContent-Length: {}\r\nServer: WBS-RPC/{}\r\nConnection: {}\r\n\r\n",
+        "HTTP/1.1 {status} {}\r\n{cors}Content-Type: {ctype}; charset=utf-8\r\nContent-Length: {}\r\nServer: WBS-RPC/{}\r\nConnection: {}\r\n\r\n",
         reason(status),
         body.len(),
         env!("CARGO_PKG_VERSION"),
@@ -97,6 +113,7 @@ fn write(s: &mut TcpStream, status: u16, ctype: &str, body: &str, keep: bool) ->
 
 fn conn(s: TcpStream) {
     let from = s.peer_addr().map(|a| a.ip().to_string()).unwrap_or_default();
+    let local = s.local_addr().map(|a| a.ip().to_string()).unwrap_or_default();
     let _ = s.set_read_timeout(Some(Duration::from_secs(30)));
     let Ok(mut w) = s.try_clone() else { return };
     let mut r = BufReader::new(s);
@@ -110,6 +127,7 @@ fn conn(s: TcpStream) {
         let http10 = line.contains("HTTP/1.0");
         let mut len = 0usize;
         let mut keep = !http10;
+        let (mut origin, mut host) = (None, None);
         loop {
             let mut h = String::new();
             if r.read_line(&mut h).unwrap_or(0) == 0 {
@@ -122,13 +140,29 @@ fn conn(s: TcpStream) {
             if let Some((k, v)) = h.split_once(':') {
                 match k.trim().to_ascii_lowercase().as_str() {
                     "content-length" => len = v.trim().parse().unwrap_or(0),
+                    "origin" => origin = Some(v.trim().to_string()),
+                    "host" => host = Some(v.trim().to_string()),
                     "connection" => keep = !v.trim().eq_ignore_ascii_case("close") && (!http10 || v.trim().eq_ignore_ascii_case("keep-alive")),
                     _ => {}
                 }
             }
         }
+        let cors = match verdict(&method, origin.as_deref(), host.as_deref(), &local) {
+            Verdict::Allow(h) => h,
+            Verdict::Preflight => {
+                write(&mut w, &[], 204, "text/plain", "", false);
+                return;
+            }
+            Verdict::Refuse(why) => {
+                guard::log_refusal(&why, &method, &format!("{path} on the RPC port"), &from);
+                // the body is read first: a close with bytes unread resets the line, and the 403 is lost
+                let _ = std::io::copy(&mut r.by_ref().take(len.min(MAX_BODY) as u64), &mut std::io::sink());
+                write(&mut w, &[], 403, "text/plain", "only Ward-Beck pages, and pages of this machine, may call\n", false);
+                return;
+            }
+        };
         if len > MAX_BODY {
-            write(&mut w, 413, "text/plain", "too big\n", false);
+            write(&mut w, &cors, 413, "text/plain", "too big\n", false);
             return;
         }
         let mut body = vec![0u8; len];
@@ -138,9 +172,9 @@ fn conn(s: TcpStream) {
         let ok = match method.as_str() {
             "POST" => {
                 let (ctype, out) = answer(&from, &String::from_utf8_lossy(&body));
-                if out.is_empty() { write(&mut w, 204, ctype, "", keep) } else { write(&mut w, 200, ctype, &out, keep) }
+                if out.is_empty() { write(&mut w, &cors, 204, ctype, "", keep) } else { write(&mut w, &cors, 200, ctype, &out, keep) }
             }
-            "OPTIONS" => write(&mut w, 204, "text/plain", "", keep),
+            "OPTIONS" => write(&mut w, &cors, 204, "text/plain", "", keep),
             "GET" | "HEAD" => {
                 let text = format!(
                     "WBS RPC ({}) on {path}: POST an XML-RPC methodCall or a JSON-RPC 2.0 request. {} procedures (system.listMethods); \
@@ -149,9 +183,9 @@ fn conn(s: TcpStream) {
                     methods::list().len(),
                     if crate::control() { "on" } else { "off (read only)" }
                 );
-                write(&mut w, 200, "text/plain", if method == "HEAD" { "" } else { &text }, keep)
+                write(&mut w, &cors, 200, "text/plain", if method == "HEAD" { "" } else { &text }, keep)
             }
-            _ => write(&mut w, 405, "text/plain", "POST, GET or OPTIONS\n", false),
+            _ => write(&mut w, &cors, 405, "text/plain", "POST, GET or OPTIONS\n", false),
         };
         if !ok || !keep {
             return;

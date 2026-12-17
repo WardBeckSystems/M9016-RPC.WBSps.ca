@@ -27,6 +27,7 @@ pub mod fault {
     pub const READ_ONLY: i64 = 6;
     /// Not an XML-RPC methodCall.
     pub const PARSE: i64 = 7;
+    pub const CLIENTS_FULL: i64 = 8;
 }
 
 /// What a procedure gives: its answer, or a fault as (code, message).
@@ -34,6 +35,18 @@ pub type Out = Result<Value, (i64, String)>;
 
 fn bad(msg: impl Into<String>) -> (i64, String) {
     (fault::BAD_PARAMS, msg.into())
+}
+
+/// Tells if `host` is the caller's own address: the same one, or a name of this machine from this machine.
+///
+/// Why: a caller speaks for itself. Another host would make the Tap call any address (Tap #54).
+fn own_host(from: &str, host: &str) -> bool {
+    use std::net::IpAddr;
+    let Ok(from) = from.parse::<IpAddr>() else { return false }; // the XTM's own calls have no address to be called at
+    match host.trim_start_matches('[').trim_end_matches(']').parse::<IpAddr>() {
+        Ok(h) => h == from || (h.is_loopback() && from.is_loopback()),
+        Err(_) => host.eq_ignore_ascii_case("localhost") && from.is_loopback(),
+    }
 }
 
 /// A path as a procedure's name: its words and numbers, each word capitalised ("faders/3/level" → "Faders3Level").
@@ -111,7 +124,7 @@ pub const GENERIC: &[(&str, &str, &str)] = &[
     ("SetValue", "struct string string any", "{TransKey, Path, Value}: a parameter set (CONTROL on); a number is clamped to its range."),
     ("SetValues", "struct string struct", "{TransKey, Values, Errors}: several set ({path: value}); each one's error said, the rest still set."),
     ("Fire", "struct string string", "{TransKey, Path}: an action fired (CONTROL on)."),
-    ("RegisterForAllEvents", "struct string int string string", "{TransKey, Client}: ParameterChange, ControlChange, ConfigurationChange and GetAlive are called on http://<host>:<port><path> (host: the caller when left out)."),
+    ("RegisterForAllEvents", "struct string int string string", "{TransKey, Client}: ParameterChange, ControlChange, ConfigurationChange and GetAlive are called on http://<host>:<port><path> (host: the caller, also when left out; another address is a fault). At most 16 clients."),
     ("RegisterForEvents", "struct string int string array string", "{TransKey, Client}: as RegisterForAllEvents, only for these paths or path prefixes (\"faders/\", \"coms/stn/3/\")."),
     ("UnregisterForAllEvents", "struct string int string string", "{TransKey, Removed}: that client's events stopped."),
     ("system.listMethods", "array", "Every procedure's name."),
@@ -372,10 +385,14 @@ pub fn dispatch(c: &Call, name: &str, p: &[Value]) -> Out {
                 (None, 3)
             };
             let host = p.get(host_at).and_then(Value::as_str).filter(|s| !s.is_empty()).map(String::from).unwrap_or_else(|| c.from.clone());
+            if !own_host(&c.from, &host) {
+                return Err(bad(format!("host {host} is not your own address ({}): a client registers only itself", c.from)));
+            }
             if name == "UnregisterForAllEvents" {
                 return Ok(answer(t, json!({"Removed": events::remove(&host, port, path)})));
             }
-            let id = events::add(&host, port, path, t.clone(), filter);
+            let id = events::add(&host, port, path, t.clone(), filter)
+                .ok_or_else(|| (fault::CLIENTS_FULL, format!("{} clients are registered, the most there can be: unregister one first", events::MAX)))?;
             Ok(answer(t, json!({"Client": id})))
         }
         _ => {
