@@ -175,14 +175,15 @@ All of them, with their values now: `GET /api/params`.
 Crate [`wbs-rpc`](https://github.com/WardBeckSystems/RPC.WBSps.ca/tree/main/rust/src)
 
 <details>
-<summary>35 public items</summary>
+<summary>36 public items</summary>
 
 | Public item | What it does |
 |---|---|
+| `const MAX: usize = 16` (`events`) | Most clients at one time. |
 | `struct Client` (`events`) | A client registered for events: an XML-RPC server that is called back. |
 | `fn url(&self) -> String` (`events`, `Client`) | The address that the events go to. |
 | `fn count() -> usize` (`events`) | How many clients are registered. |
-| `fn add(host: &str, port: u16, path: &str, tk: Value, filter: Option<Vec<String>>) -> u64` (`events`) | A client registered (the same host, port and path again: its TransKey and filter replaced). |
+| `fn add(host: &str, port: u16, path: &str, tk: Value, filter: Option<Vec<String>>) -> Option<u64>` (`events`) | A client registered (the same host, port and path again: its TransKey and filter replaced). |
 | `fn remove(host: &str, port: u16, path: &str) -> usize` (`events`) | Clients at host:port path stopped (path "" = any). |
 | `fn drop_id(id: u64) -> bool` (`events`) | A client stopped by its id (the face's DROP). |
 | `fn list() -> Vec<Value>` (`events`) | Every client as JSON, for GET /api/rpc. |
