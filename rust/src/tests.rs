@@ -211,6 +211,58 @@ fn a_registered_client_is_called_back() {
 }
 
 #[test]
+fn a_client_registers_only_itself() {
+    setup();
+    let _t = lock(&TURNS);
+    let reg = |from: &str, host: &str| {
+        let r = methods::dispatch(&Call { from: from.into() }, "RegisterForAllEvents", &[json!("H"), json!(9), json!("/own"), json!(host)]);
+        if r.is_ok() {
+            methods::dispatch(&Call { from: from.into() }, "UnregisterForAllEvents", &[json!("H"), json!(9), json!("/own"), json!(host)]).unwrap();
+        }
+        r.map(|_| ()).map_err(|e| e.0)
+    };
+    let before = events::count();
+    for (from, host) in [
+        ("10.0.0.9", "10.0.0.5"),
+        ("10.0.0.9", "127.0.0.1"),
+        ("10.0.0.9", "localhost"),
+        ("127.0.0.1", "10.0.0.5"),
+        ("127.0.0.1", "plant.example"),
+        ("127.0.0.1", "127.0.0.1@plant.example"),
+        ("XTM", ""),
+        ("XTM", "127.0.0.1"),
+    ] {
+        assert_eq!(reg(from, host), Err(methods::fault::BAD_PARAMS), "{host} from {from}");
+        assert_eq!(events::count(), before, "no client, so no thread");
+    }
+    for (from, host) in [("10.0.0.9", "10.0.0.9"), ("10.0.0.9", ""), ("127.0.0.1", "localhost"), ("127.0.0.1", "127.0.0.1"), ("::1", "127.0.0.1")] {
+        assert_eq!(reg(from, host), Ok(()), "{host} from {from}");
+    }
+    // the same for another's events: they are not stopped
+    assert_eq!(call("UnregisterForAllEvents", &[json!("H"), json!(9), json!("/own"), json!("10.0.0.9")]).unwrap_err().0, methods::fault::BAD_PARAMS);
+}
+
+#[test]
+fn sixteen_clients_and_no_more() {
+    setup();
+    let _t = lock(&TURNS);
+    let reg = |n: usize| call("RegisterForAllEvents", &[json!("F"), json!(9), json!(format!("/full/{n}"))]);
+    assert_eq!(events::count(), 0);
+    for n in 0..events::MAX {
+        reg(n).unwrap();
+    }
+    let e = reg(events::MAX).unwrap_err();
+    assert_eq!(e.0, methods::fault::CLIENTS_FULL);
+    assert!(e.1.contains("16 clients"), "{}", e.1);
+    assert_eq!(events::count(), 16);
+    reg(3).expect("a client that is there registers again");
+    for n in 0..events::MAX {
+        call("UnregisterForAllEvents", &[json!("F"), json!(9), json!(format!("/full/{n}"))]).unwrap();
+    }
+    assert_eq!(events::count(), 0);
+}
+
+#[test]
 fn the_server_answers_over_http() {
     setup();
     let l = TcpListener::bind("127.0.0.1:0").unwrap();

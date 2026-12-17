@@ -56,8 +56,10 @@ of its options. `system.listMethods` lists them all; `system.methodHelp` and `sy
 
 ### Events
 
-A registered client is an XML-RPC server (`http://host:port/path`; host is the caller when left out). It is called
-with its TransKey first:
+A registered client is an XML-RPC server (`http://host:port/path`; host is the caller). It is called with its
+TransKey first. A client registers and unregisters only itself: a `host` that is not the caller's own address is fault 2
+(a caller on the Tap's machine may name `localhost` or `127.0.0.1`). There is room for 16 clients (one host may have
+several, each with its own port or path); the next one gets fault 8. A redirect in a client's answer is not followed.
 
 * `ParameterChange(TK, [{Path, Value, Rev}])`: values that changed, together in one call
 * `ControlChange(TK, Control)`: CONTROL turned on or off
@@ -75,6 +77,7 @@ with its TransKey first:
 | 5 | the module refused the set (the message says why) |
 | 6 | the parameter is read only |
 | 7 | not an XML-RPC methodCall |
+| 8 | 16 clients are registered for events: no room for another |
 
 JSON-RPC uses the same codes in `error.code`, plus -32600 and -32700.
 
