@@ -82,7 +82,7 @@ Open the XTM at [#rpc](https://xtm.wbsps.ca/#rpc). The [Ward-Beck Audio Tap](htt
 
 **M9016 RPC Calls**
 
-1. SET a value from your own client.
+1. PUSH GET at the GET · SET module.
 2. WATCH LAST CALLS. The new call is first.
 3. WATCH the line end: time, or fault number.
 <!-- /made:use -->

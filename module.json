@@ -100,7 +100,7 @@
       "engine": { "plugin": "rpc", "device": "server" },
       "io": { "in": "data", "out": "data" },
       "guide": [
-        "SET a value from your own client.",
+        "PUSH GET at the GET · SET module.",
         "WATCH LAST CALLS. The new call is first.",
         "WATCH the line end: time, or fault number."
       ]
