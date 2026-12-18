@@ -27,8 +27,9 @@ pub use plugin::plug;
 
 use serde_json::{json, Map, Value};
 use std::collections::VecDeque;
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
+use wbs_common::bind::Binding;
 use wbs_common::now_f64;
 
 /// This protocol's name and version (GetVersion).
@@ -135,30 +136,33 @@ pub(crate) fn log_call(from: &str, via: &str, method: &str, tk: &Value, r: &meth
     }
 }
 
-static SERVING: OnceLock<Option<(u16, bool)>> = OnceLock::new();
+/// The port, bound at the start or tried again each 30 s while taken (Tap #74).
+static SERVING: OnceLock<Arc<Binding>> = OnceLock::new();
 
 /// (port, this machine only) while served.
 pub fn serving() -> Option<(u16, bool)> {
-    SERVING.get().copied().flatten()
+    SERVING.get().and_then(|b| b.served())
 }
 
-/// Binds the port and serves on a thread of its own. The plugin calls it once, when the Tap starts.
+/// True while the port is taken by another program (the face says PORT TAKEN).
+pub fn port_taken() -> bool {
+    SERVING.get().is_some_and(|b| b.port_taken())
+}
+
+/// Binds the port and serves on a thread of its own. The plugin calls it once, when the Tap starts. A port taken now
+/// is tried again each 30 s (Tap #74).
 pub fn start() {
-    let p = port();
-    let local = quiet();
-    let bind = if local { ("127.0.0.1", p) } else { ("0.0.0.0", p) };
-    let served = match std::net::TcpListener::bind(bind) {
-        Ok(l) => {
-            std::thread::Builder::new().name("rpc-server".into()).spawn(move || server::serve(l)).ok();
-            wbs_log::info("RPC", &format!("XML-RPC / JSON-RPC on {}:{p}", if local { "127.0.0.1" } else { "every interface" }));
-            Some((p, local))
-        }
-        Err(e) => {
-            wbs_log::warn("RPC", &format!("RPC off: :{p}: {e}"));
-            None
-        }
-    };
-    let _ = SERVING.set(served);
+    let _ = SERVING.set(listen(port(), quiet(), wbs_common::bind::RETRY));
+}
+
+/// Binds `p` (this machine only when `local`), each `every` until free, and serves it. Why: start() and the test of a
+/// taken port.
+pub(crate) fn listen(p: u16, local: bool, every: std::time::Duration) -> Arc<Binding> {
+    let ip = if local { "127.0.0.1" } else { "0.0.0.0" };
+    wbs_common::bind::keep_bound_every(every, "RPC", "RPC", p, local, move || std::net::TcpListener::bind((ip, p)), move |l| {
+        std::thread::Builder::new().name("rpc-server".into()).spawn(move || server::serve(l)).ok();
+        wbs_log::info("RPC", &format!("XML-RPC / JSON-RPC on {}:{p}", if local { "127.0.0.1" } else { "every interface" }));
+    })
 }
 
 /// Its device for GET /api/plugins: the server. Counters only.
@@ -170,7 +174,7 @@ pub fn devices() -> Vec<wbs_plugin::Device> {
         kind: "rpc-server".into(),
         on: serving().is_some(),
         endpoints: vec!["/api/rpc#control".into(), "/api/rpc/methods".into()],
-        extra: json!({"port": serving().map(|s| s.0).unwrap_or_else(port), "local_only": serving().map(|s| s.1), "control": control,
+        extra: json!({"port": serving().map(|s| s.0).unwrap_or_else(port), "local_only": serving().map(|s| s.1), "port_taken": port_taken(), "control": control,
                       "requests": requests, "faults": faults, "clients": events::count()}),
         ..Default::default()
     }]
@@ -185,6 +189,7 @@ pub fn status() -> Value {
     json!({
         "port": serving().map(|s| s.0).unwrap_or_else(port),
         "serving": serving().is_some(),
+        "port_taken": port_taken(),
         "local_only": serving().map(|s| s.1),
         "control": st.control,
         "protocol": PROTOCOL,

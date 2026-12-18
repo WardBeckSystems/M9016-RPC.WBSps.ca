@@ -272,7 +272,7 @@ fn the_server_answers_over_http() {
     // two calls on one connection (kept alive)
     for tk in ["H1", "H2"] {
         let body = xml::call("GetAlive", &[json!(tk)]);
-        write!(s, "POST /RPC2 HTTP/1.1\r\nHost: x\r\nContent-Type: text/xml\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+        write!(s, "POST /RPC2 HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: text/xml\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
         let mut r = BufReader::new(s.try_clone().unwrap());
         let mut len = 0;
         loop {
@@ -317,8 +317,48 @@ fn only_ward_beck_pages_may_call_and_programs_are_answered() {
     }
     let a = http(port, "Host: 127.0.0.1\r\nOrigin: https://xtm.wbsps.ca\r\n");
     assert!(a.starts_with("http/1.1 200") && a.contains("access-control-allow-origin: https://xtm.wbsps.ca\r\n"), "{a}");
-    for head in ["Host: studio-pc\r\n", "Host: 192.168.1.5:9016\r\n", ""] {
-        let a = http(port, head);
+    for head in [format!("Host: 127.0.0.1:{port}\r\n"), "Host: localhost\r\n".into(), String::new()] {
+        let a = http(port, &head);
         assert!(a.starts_with("http/1.1 200") && a.contains("alive") && !a.contains("access-control"), "no Origin: {a}");
     }
+    // DNS rebinding with no Origin, and a LAN address that is not the one the caller reached (Tap #72)
+    for head in ["Host: rebound.example\r\n", "Host: 192.168.1.5:9016\r\n"] {
+        let a = http(port, head);
+        assert!(a.starts_with("http/1.1 403") && !a.contains("alive"), "{head}: {a}");
+    }
+}
+
+/// A 1 MiB header line gets 431 or a close, and the server still answers after it (Tap #76).
+#[test]
+fn a_huge_head_is_refused() {
+    setup();
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    std::thread::spawn(move || server::serve(l));
+    let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let mut big = b"GET / HTTP/1.1\r\nX-Big: ".to_vec();
+    big.extend(std::iter::repeat_n(b'a', 1 << 20));
+    let _ = s.write_all(&big);
+    let mut out = Vec::new();
+    let _ = s.read_to_end(&mut out);
+    let a = String::from_utf8_lossy(&out);
+    assert!(a.is_empty() || a.starts_with("HTTP/1.1 431"), "{a}");
+    assert!(http(port, "Host: 127.0.0.1\r\n").starts_with("http/1.1 200"));
+}
+
+/// A port taken at the start serves soon after it is freed (Tap #74).
+#[test]
+fn a_taken_port_serves_when_freed() {
+    setup();
+    let held = TcpListener::bind("127.0.0.1:0").unwrap();
+    let p = held.local_addr().unwrap().port();
+    let b = listen(p, true, Duration::from_millis(50));
+    assert!(!b.serving() && b.port_taken());
+    drop(held);
+    let t = std::time::Instant::now();
+    while !b.serving() && t.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(b.served(), Some((p, true)));
+    assert!(http(p, "Host: 127.0.0.1\r\n").starts_with("http/1.1 200"));
 }

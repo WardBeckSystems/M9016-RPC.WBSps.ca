@@ -7,16 +7,17 @@
 //!   OPTIONS          the CORS preflight
 //!
 //! Web pages: the rule of the Tap port (wbs_common::guard, Tap #53). A request with an `Origin` is answered only for a
-//! Ward-Beck page or a page of this machine, under a host name of this machine; else 403 with no CORS headers. A
-//! request with no `Origin` is a program (a script, a controller), and is answered under any host name: a browser
-//! sends `Origin` on each POST, so a page on a rebound name does not get here that way.
+//! Ward-Beck page or a page of this machine; else 403 with no CORS headers. Every request, with an `Origin` or not, must
+//! name this machine as its `Host` (an address of it, `<hostname>.local`, WBS_ALLOW_HOSTS), so that a page on a
+//! rebound name reads nothing (guard::check_at, Tap #72). The head is at most 64 KiB (Tap #76).
 
 use crate::{methods, xml, Call};
 use serde_json::{json, Value};
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::time::{Duration, Instant};
 use wbs_common::guard::{self, Verdict};
+use wbs_common::request::{self, HeadError};
 
 const MAX_BODY: usize = 4 << 20;
 
@@ -91,12 +92,9 @@ fn reason(s: u16) -> &'static str {
 }
 
 /// The guard's answer for one request. `local` is the address the caller reached: one of this machine's, so a Ward-Beck
-/// page may name it (the port is served on every interface, WBS_BIND is the Tap port's).
+/// page, or a program, may name it. The Host is checked with or without an Origin (Tap #72).
 fn verdict(method: &str, origin: Option<&str>, host: Option<&str>, local: &str) -> Verdict {
-    if origin.is_none() {
-        return Verdict::Allow(guard::cors_headers(None));
-    }
-    guard::check(method, origin, host, &guard::Policy { bind: local.to_string(), ..guard::policy().clone() })
+    guard::check_at(method, origin, host, local)
 }
 
 fn write(s: &mut TcpStream, cors: &[(String, String)], status: u16, ctype: &str, body: &str, keep: bool) -> bool {
@@ -118,43 +116,22 @@ fn conn(s: TcpStream) {
     let Ok(mut w) = s.try_clone() else { return };
     let mut r = BufReader::new(s);
     loop {
-        let mut line = String::new();
-        if r.read_line(&mut line).unwrap_or(0) == 0 {
-            return;
-        }
-        let mut it = line.split_whitespace();
-        let (method, path) = (it.next().unwrap_or("").to_string(), it.next().unwrap_or("/").to_string());
-        let http10 = line.contains("HTTP/1.0");
-        let mut len = 0usize;
-        let mut keep = !http10;
-        let (mut origin, mut host) = (None, None);
-        loop {
-            let mut h = String::new();
-            if r.read_line(&mut h).unwrap_or(0) == 0 {
-                return;
-            }
-            let h = h.trim_end();
-            if h.is_empty() {
-                break;
-            }
-            if let Some((k, v)) = h.split_once(':') {
-                match k.trim().to_ascii_lowercase().as_str() {
-                    "content-length" => len = v.trim().parse().unwrap_or(0),
-                    "origin" => origin = Some(v.trim().to_string()),
-                    "host" => host = Some(v.trim().to_string()),
-                    "connection" => keep = !v.trim().eq_ignore_ascii_case("close") && (!http10 || v.trim().eq_ignore_ascii_case("keep-alive")),
-                    _ => {}
-                }
-            }
-        }
-        let cors = match verdict(&method, origin.as_deref(), host.as_deref(), &local) {
+        // the head, at most 64 KiB (Tap #76)
+        let head = match request::read_head(&mut r) {
+            Ok(h) => h,
+            Err(HeadError::TooLarge) => return request::refuse_too_large(&mut w),
+            Err(HeadError::Closed) => return,
+        };
+        let (method, path) = (head.method.as_str(), head.target.as_str());
+        let (origin, host, keep, len) = (head.header("origin"), head.header("host"), head.keep_alive(), head.content_length());
+        let cors = match verdict(method, origin, host, &local) {
             Verdict::Allow(h) => h,
             Verdict::Preflight => {
                 write(&mut w, &[], 204, "text/plain", "", false);
                 return;
             }
             Verdict::Refuse(why) => {
-                guard::log_refusal(&why, &method, &format!("{path} on the RPC port"), &from);
+                guard::log_refusal(&why, method, &format!("{path} on the RPC port"), &from);
                 // the body is read first: a close with bytes unread resets the line, and the 403 is lost
                 let _ = std::io::copy(&mut r.by_ref().take(len.min(MAX_BODY) as u64), &mut std::io::sink());
                 write(&mut w, &[], 403, "text/plain", "only Ward-Beck pages, and pages of this machine, may call\n", false);
@@ -169,7 +146,7 @@ fn conn(s: TcpStream) {
         if r.read_exact(&mut body).is_err() {
             return;
         }
-        let ok = match method.as_str() {
+        let ok = match method {
             "POST" => {
                 let (ctype, out) = answer(&from, &String::from_utf8_lossy(&body));
                 if out.is_empty() { write(&mut w, &cors, 204, ctype, "", keep) } else { write(&mut w, &cors, 200, ctype, &out, keep) }
