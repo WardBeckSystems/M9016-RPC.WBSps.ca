@@ -152,7 +152,8 @@ pub fn port_taken() -> bool {
 /// Binds the port and serves on a thread of its own. The plugin calls it once, when the Tap starts. A port taken now
 /// is tried again each 30 s (Tap #74).
 pub fn start() {
-    let _ = SERVING.set(listen(port(), quiet(), wbs_common::bind::RETRY));
+    // every interface only where the profile's firewall opens :9016 (linux/tap-ports.tsv, Tap #83)
+    let _ = SERVING.set(listen(port(), !wbs_common::profile::lan("rpc", Some("WBS_RPC_LIVE")), wbs_common::bind::RETRY));
 }
 
 /// Binds `p` (this machine only when `local`), each `every` until free, and serves it. Why: start() and the test of a
