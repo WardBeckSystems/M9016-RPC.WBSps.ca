@@ -139,7 +139,7 @@ fn by_name(name: &str) -> Option<(params::Entry, &'static str)> {
     if rest.is_empty() || GENERIC.iter().any(|g| g.0 == name) {
         return None;
     }
-    params::all().into_iter().find(|e| camel(&e.param.path) == rest).filter(|e| {
+    params::served().into_iter().find(|e| camel(&e.param.path) == rest).filter(|e| {
         let (g, s) = names(&e.param);
         match verb {
             "Get" => g.is_some(),
@@ -152,7 +152,7 @@ fn by_name(name: &str) -> Option<(params::Entry, &'static str)> {
 pub fn list() -> Vec<Value> {
     let mut v: Vec<Value> = GENERIC.iter().map(|(n, sig, help)| json!({"name": n, "signature": sig, "help": help})).collect();
     let mut seen = std::collections::HashSet::new();
-    for e in params::all() {
+    for e in params::served() {
         let p = &e.param;
         let (g, s) = names(p);
         let t = xtype(p);
@@ -196,7 +196,7 @@ fn text<'a>(params: &'a [Value], i: usize, what: &str) -> Result<&'a str, (i64, 
 }
 
 fn entry(path: &str) -> Result<params::Entry, (i64, String)> {
-    params::find(path).ok_or_else(|| (fault::NO_OBJECT, format!("no parameter {path}")))
+    params::find_served(path).ok_or_else(|| (fault::NO_OBJECT, format!("no parameter {path}")))
 }
 
 fn answer(tk: Value, rest: Value) -> Value {
@@ -277,15 +277,15 @@ pub fn dispatch(c: &Call, name: &str, p: &[Value]) -> Out {
         "GetVersion" => Ok(answer(t?, json!({"Version": env!("CARGO_PKG_VERSION"), "Protocol": crate::PROTOCOL}))),
         "IsControlOn" => Ok(answer(t?, json!({"Control": crate::control()}))),
         "GetState" => {
-            let all = params::all();
+            let all = params::served();
             let mut mods: Vec<&str> = all.iter().map(|e| e.param.module).collect();
             mods.dedup();
-            let (rev, _) = params::since(u64::MAX);
+            let (rev, _) = params::since_served(u64::MAX);
             Ok(answer(t?, json!({"Control": crate::control(), "Modules": mods.len(), "Parameters": all.len(), "Clients": events::count(), "Rev": rev})))
         }
         "GetModules" => {
             let mut mods: Vec<(&'static str, usize)> = Vec::new();
-            for e in params::all() {
+            for e in params::served() {
                 match mods.iter_mut().find(|m| m.0 == e.param.module) {
                     Some(m) => m.1 += 1,
                     None => mods.push((e.param.module, 1)),
@@ -296,7 +296,7 @@ pub fn dispatch(c: &Call, name: &str, p: &[Value]) -> Out {
         "GetObjectList" => {
             let t = t?;
             let m = p.get(1).and_then(Value::as_str).unwrap_or("");
-            let list: Vec<String> = params::all().into_iter().filter(|e| m.is_empty() || e.param.module == m).map(|e| e.param.path).collect();
+            let list: Vec<String> = params::served().into_iter().filter(|e| m.is_empty() || e.param.module == m).map(|e| e.param.path).collect();
             Ok(answer(t, json!({"Objects": list})))
         }
         "GetObjectProperty" => {
@@ -322,7 +322,7 @@ pub fn dispatch(c: &Call, name: &str, p: &[Value]) -> Out {
                     }
                 }
                 Value::String(m) => {
-                    for e in params::all().into_iter().filter(|e| m.is_empty() || e.param.module == m.as_str()) {
+                    for e in params::served().into_iter().filter(|e| m.is_empty() || e.param.module == m.as_str()) {
                         out.insert(e.param.path, e.value);
                     }
                 }
@@ -335,7 +335,7 @@ pub fn dispatch(c: &Call, name: &str, p: &[Value]) -> Out {
             params::want();
             let since = p.get(1).and_then(Value::as_f64).unwrap_or(0.0).max(0.0) as u64;
             // 0: every parameter, also those not read yet
-            let (rev, list) = if since == 0 { (params::since(u64::MAX).0, params::all()) } else { params::since(since) };
+            let (rev, list) = if since == 0 { (params::since_served(u64::MAX).0, params::served()) } else { params::since_served(since) };
             let vals: Map<String, Value> = list.into_iter().map(|e| (e.param.path, e.value)).collect();
             Ok(answer(t, json!({"Rev": rev, "Values": vals})))
         }

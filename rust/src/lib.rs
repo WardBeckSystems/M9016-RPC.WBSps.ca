@@ -178,7 +178,7 @@ pub fn devices() -> Vec<wbs_plugin::Device> {
 
 /// GET /api/rpc
 pub fn status() -> Value {
-    let all = wbs_plugin::params::all();
+    let all = wbs_plugin::params::served();
     let mut mods: Vec<&str> = all.iter().map(|e| e.param.module).collect();
     mods.dedup();
     let st = state();
