@@ -82,9 +82,11 @@ Open the XTM at [#rpc](https://xtm.wbsps.ca/#rpc). The [Ward-Beck Audio Tap](htt
 
 **M9016 RPC Calls**
 
-1. PUSH GET at the GET · SET module.
-2. WATCH LAST CALLS. The new call is first.
-3. WATCH the line end: time, or fault number.
+1. PICK a module at IS-12 DEVICES.
+2. PICK a parameter at PARAMETERS.
+3. PUSH GET at the GET · SET module.
+4. WATCH LAST CALLS. The new call is first.
+5. WATCH the line end: time, or fault number.
 <!-- /made:use -->
 
 ## Controls
@@ -175,7 +177,7 @@ All of them, with their values now: `GET /api/params`.
 Crate [`wbs-rpc`](https://github.com/WardBeckSystems/M9016-RPC.WBSps.ca/tree/main/rust/src)
 
 <details>
-<summary>36 public items</summary>
+<summary>37 public items</summary>
 
 | Public item | What it does |
 |---|---|
@@ -211,6 +213,7 @@ Crate [`wbs-rpc`](https://github.com/WardBeckSystems/M9016-RPC.WBSps.ca/tree/mai
 | `fn quiet() -> bool` | Serve this machine only: the install profile announces nothing, or a dry run (WBS_RPC_LIVE=1: every interface). |
 | `fn control() -> bool` | CONTROL: Set and Fire work only while it is on. |
 | `fn serving() -> Option<(u16, bool)>` | (port, this machine only) while served. |
+| `fn port_taken() -> bool` | True while the port is taken by another program (the face says PORT TAKEN). |
 | `fn start()` | Binds the port and serves on a thread of its own. |
 | `fn devices() -> Vec<wbs_plugin::Device>` | Its device for GET /api/plugins: the server. |
 | `fn status() -> Value` | GET /api/rpc |

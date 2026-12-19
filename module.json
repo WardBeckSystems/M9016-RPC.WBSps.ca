@@ -100,6 +100,8 @@
       "engine": { "plugin": "rpc", "device": "server" },
       "io": { "in": "data", "out": "data" },
       "guide": [
+        "PICK a module at IS-12 DEVICES.",
+        "PICK a parameter at PARAMETERS.",
         "PUSH GET at the GET · SET module.",
         "WATCH LAST CALLS. The new call is first.",
         "WATCH the line end: time, or fault number."
