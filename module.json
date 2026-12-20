@@ -13,7 +13,7 @@
       "io": { "in": "data", "out": "data" },
       "guide": [
         "WATCH PORT. Clients call this port.",
-        "PUSH CONTROL to let clients set values.",
+        "WATCH CONTROL lit (on by default): clients may set values. PUSH it for read only.",
         "WATCH CALLS count up when a client calls."
       ]
     },
@@ -65,7 +65,7 @@
       "guide": [
         "PICK a parameter in the list beside it.",
         "PUSH GET to read it.",
-        "PUSH CONTROL at RPC SERVER until it lights.",
+        "WATCH CONTROL lit at RPC SERVER (on by default; PUSH it if it is dark).",
         "PUSH SET, or ON, or OFF.",
         "WATCH ANSWER show what the server said."
       ]

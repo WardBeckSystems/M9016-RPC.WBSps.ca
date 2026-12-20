@@ -11,7 +11,7 @@
 //! does. Events (events.rs): a client registers its own XML-RPC server (RegisterForAllEvents / RegisterForEvents)
 //! and is called back with ParameterChange, ControlChange, ConfigurationChange and GetAlive.
 //!
-//! Writes only while CONTROL is on (off by default, kept in rpc.json beside the log). Served on every interface while
+//! Writes only while CONTROL is on (on by default; a saved choice in rpc.json beside the log wins). Served on every interface while
 //! the install profile announces, else on this machine only (127.0.0.1); WBS_RPC_LIVE=1 serves every interface anyway.
 //!
 //!   GET  /api/rpc          {port, local_only, control, protocol, procedures, parameters, modules, clients, calls, events}
@@ -74,7 +74,7 @@ fn state() -> MutexGuard<'static, State> {
     static STATE: OnceLock<Mutex<State>> = OnceLock::new();
     lock(STATE.get_or_init(|| {
         let saved: Value = std::fs::read_to_string(save_path()).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or(Value::Null);
-        Mutex::new(State { control: saved["control"].as_bool().unwrap_or(false), calls: VecDeque::new(), events: VecDeque::new(), requests: 0, faults: 0 })
+        Mutex::new(State { control: saved["control"].as_bool().unwrap_or(true), calls: VecDeque::new(), events: VecDeque::new(), requests: 0, faults: 0 })
     }))
 }
 

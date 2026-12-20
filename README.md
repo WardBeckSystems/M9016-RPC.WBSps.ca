@@ -50,7 +50,7 @@ Open the XTM at [#rpc](https://xtm.wbsps.ca/#rpc). The [Ward-Beck Audio Tap](htt
 **M9016 RPC Server**
 
 1. WATCH PORT. Clients call this port.
-2. PUSH CONTROL to let clients set values.
+2. WATCH CONTROL lit (on by default): clients may set values. PUSH it for read only.
 3. WATCH CALLS count up when a client calls.
 
 **M9016 RPC Modules**
@@ -69,7 +69,7 @@ Open the XTM at [#rpc](https://xtm.wbsps.ca/#rpc). The [Ward-Beck Audio Tap](htt
 
 1. PICK a parameter in the list beside it.
 2. PUSH GET to read it.
-3. PUSH CONTROL at RPC SERVER until it lights.
+3. WATCH CONTROL lit at RPC SERVER (on by default; PUSH it if it is dark).
 4. PUSH SET, or ON, or OFF.
 5. WATCH ANSWER show what the server said.
 
@@ -306,7 +306,7 @@ A web page may call only when it is a Ward-Beck page or a page of this machine, 
 rule of the Tap port (`utils/common/src/guard.rs` of the Tap; `WBS_ALLOW_ORIGINS` and `WBS_ALLOW_HOSTS` add more).
 Another page gets 403 and no CORS headers. A program that sends no `Origin` (a script, a controller) is answered.
 
-**CONTROL** is off by default (kept in `rpc.json` beside the log). While it is off, RPC is read only: Set and Fire
+**CONTROL** is on by default; a choice saved in `rpc.json` beside the log wins (off stays off). While it is off, RPC is read only: Set and Fire
 answer fault 4.
 
 ### Every parameter's own procedures
