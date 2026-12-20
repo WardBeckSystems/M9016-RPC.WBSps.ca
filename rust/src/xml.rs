@@ -1,301 +1,304 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! XML-RPC (xmlrpc.com spec) to and from JSON values: a methodCall read, a methodResponse / fault / methodCall written.
+//! XML-RPC (XML (eXtensible Markup Language) RPC (Remote Procedure Call), the xmlrpc.com specification) to and from
+//! JSON (JavaScript Object Notation) values: a methodCall read, a methodResponse / fault / methodCall written.
 //!
-//!   <int> <i4> <i8>  → number          <double> → number         <boolean> → bool       <nil/> → null
+//!   the integer tags, <i4> <i8> → number    <double> → number    <boolean> → true or false    <nil/> → null
 //!   <string>, bare text → string        <dateTime.iso8601>, <base64> → their text as a string
 //!   <array><data>…</data></array> → array                    <struct><member>… → object (member order kept)
 //!
-//! Written back: null → <nil/>, a whole number in i32 → <int>, any other number → <double>, bool → <boolean>.
+//! Written back: null → <nil/>, a whole number in i32 → the integer tag, any other number → <double>,
+//! true or false → <boolean>.
 
 use serde_json::{Map, Number, Value};
 
 /// A parse error, said plainly.
-pub type Res<T> = Result<T, String>;
+pub type ParseResult<Parsed> = Result<Parsed, String>;
 
-struct Cur<'a> {
-    s: &'a str,
-    i: usize,
+/// The reader of a document: the text and how far it has read.
+struct Cursor<'text> {
+    text: &'text str,
+    position: usize,
 }
 
-impl<'a> Cur<'a> {
-    fn rest(&self) -> &'a str {
-        &self.s[self.i..]
+impl<'text> Cursor<'text> {
+    fn rest(&self) -> &'text str {
+        &self.text[self.position..]
     }
     /// Whitespace, comments and <?…?> / <!…> skipped.
     fn skip(&mut self) {
         loop {
-            let r = self.rest();
-            let t = r.trim_start();
-            self.i += r.len() - t.len();
-            if t.starts_with("<!--") {
-                self.i += t.find("-->").map_or(t.len(), |n| n + 3);
-            } else if t.starts_with("<?") || t.starts_with("<!") {
-                self.i += t.find('>').map_or(t.len(), |n| n + 1);
+            let rest = self.rest();
+            let trimmed = rest.trim_start();
+            self.position += rest.len() - trimmed.len();
+            if trimmed.starts_with("<!--") {
+                self.position += trimmed.find("-->").map_or(trimmed.len(), |found| found + 3);
+            } else if trimmed.starts_with("<?") || trimmed.starts_with("<!") {
+                self.position += trimmed.find('>').map_or(trimmed.len(), |found| found + 1);
             } else {
                 return;
             }
         }
     }
     /// The next tag's name if it is an opening tag, without moving.
-    fn peek_open(&mut self) -> Option<&'a str> {
+    fn peek_open(&mut self) -> Option<&'text str> {
         self.skip();
-        let r = self.rest();
-        let t = r.strip_prefix('<').filter(|t| !t.starts_with('/'))?;
-        let end = t.find(|c: char| c == '>' || c == '/' || c.is_whitespace())?;
-        Some(&t[..end])
+        let rest = self.rest();
+        let tag = rest.strip_prefix('<').filter(|tag| !tag.starts_with('/'))?;
+        let end = tag.find(|character: char| character == '>' || character == '/' || character.is_whitespace())?;
+        Some(&tag[..end])
     }
     /// `<name …>` (false) or `<name …/>` (true, empty).
-    fn open(&mut self, name: &str) -> Res<bool> {
+    fn open(&mut self, name: &str) -> ParseResult<bool> {
         match self.peek_open() {
-            Some(n) if n == name => {}
-            other => return Err(format!("expected <{name}>, found {}", other.map_or_else(|| self.near(), |n| format!("<{n}>")))),
+            Some(found) if found == name => {}
+            other => return Err(format!("expected <{name}>, found {}", other.map_or_else(|| self.near(), |found| format!("<{found}>")))),
         }
-        let r = self.rest();
-        let end = r.find('>').ok_or_else(|| format!("<{name}> not closed"))?;
-        self.i += end + 1;
-        Ok(r[..end].ends_with('/'))
+        let rest = self.rest();
+        let end = rest.find('>').ok_or_else(|| format!("<{name}> not closed"))?;
+        self.position += end + 1;
+        Ok(rest[..end].ends_with('/'))
     }
-    fn close(&mut self, name: &str) -> Res<()> {
+    fn close(&mut self, name: &str) -> ParseResult<()> {
         self.skip();
         let want = format!("</{name}");
         if !self.rest().starts_with(&want) {
             return Err(format!("expected </{name}>, found {}", self.near()));
         }
         let end = self.rest().find('>').ok_or_else(|| format!("</{name}> not closed"))?;
-        self.i += end + 1;
+        self.position += end + 1;
         Ok(())
     }
     /// The text up to the next tag, entities decoded.
-    fn text(&mut self) -> Res<String> {
-        let r = self.rest();
-        let end = r.find('<').unwrap_or(r.len());
-        self.i += end;
-        unescape(&r[..end])
+    fn text(&mut self) -> ParseResult<String> {
+        let rest = self.rest();
+        let end = rest.find('<').unwrap_or(rest.len());
+        self.position += end;
+        unescape(&rest[..end])
     }
     fn near(&self) -> String {
-        let r: String = self.rest().chars().take(24).collect();
-        if r.is_empty() { "the end".into() } else { format!("'{r}'") }
+        let next: String = self.rest().chars().take(24).collect();
+        if next.is_empty() { "the end".into() } else { format!("'{next}'") }
     }
 }
 
 /// A text made safe for XML (& < > ").
-pub fn escape(s: &str) -> String {
-    let mut o = String::with_capacity(s.len());
-    for c in s.chars() {
-        match c {
-            '&' => o.push_str("&amp;"),
-            '<' => o.push_str("&lt;"),
-            '>' => o.push_str("&gt;"),
-            '"' => o.push_str("&quot;"),
-            c => o.push(c),
+pub fn escape(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    for character in text.chars() {
+        match character {
+            '&' => escaped.push_str("&amp;"),
+            '<' => escaped.push_str("&lt;"),
+            '>' => escaped.push_str("&gt;"),
+            '"' => escaped.push_str("&quot;"),
+            other => escaped.push(other),
         }
     }
-    o
+    escaped
 }
 
-fn unescape(s: &str) -> Res<String> {
-    if !s.contains('&') {
-        return Ok(s.to_string());
+fn unescape(text: &str) -> ParseResult<String> {
+    if !text.contains('&') {
+        return Ok(text.to_string());
     }
-    let mut o = String::with_capacity(s.len());
-    let mut r = s;
-    while let Some(a) = r.find('&') {
-        o.push_str(&r[..a]);
-        let t = &r[a + 1..];
-        let e = t.find(';').ok_or("an & without its ;")?;
-        let ent = &t[..e];
-        let c = match ent {
+    let mut plain = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(ampersand) = rest.find('&') {
+        plain.push_str(&rest[..ampersand]);
+        let after = &rest[ampersand + 1..];
+        let semicolon = after.find(';').ok_or("an & without its ;")?;
+        let entity = &after[..semicolon];
+        let character = match entity {
             "amp" => '&',
             "lt" => '<',
             "gt" => '>',
             "quot" => '"',
             "apos" => '\'',
-            n if n.starts_with("#x") || n.starts_with("#X") => u32::from_str_radix(&n[2..], 16).ok().and_then(char::from_u32).ok_or(format!("&{n};"))?,
-            n if n.starts_with('#') => n[1..].parse().ok().and_then(char::from_u32).ok_or(format!("&{n};"))?,
-            n => return Err(format!("unknown entity &{n};")),
+            numeric if numeric.starts_with("#x") || numeric.starts_with("#X") => u32::from_str_radix(&numeric[2..], 16).ok().and_then(char::from_u32).ok_or(format!("&{numeric};"))?,
+            numeric if numeric.starts_with('#') => numeric[1..].parse().ok().and_then(char::from_u32).ok_or(format!("&{numeric};"))?,
+            unknown => return Err(format!("unknown entity &{unknown};")),
         };
-        o.push(c);
-        r = &t[e + 1..];
+        plain.push(character);
+        rest = &after[semicolon + 1..];
     }
-    o.push_str(r);
-    Ok(o)
+    plain.push_str(rest);
+    Ok(plain)
 }
 
 /// One <value>…</value>.
-fn value(c: &mut Cur) -> Res<Value> {
-    if c.open("value")? {
+fn value(cursor: &mut Cursor) -> ParseResult<Value> {
+    if cursor.open("value")? {
         return Ok(Value::String(String::new()));
     }
     // bare text: a string
-    let Some(kind) = c.peek_open() else {
-        let t = c.text()?;
-        c.close("value")?;
-        return Ok(Value::String(t));
+    let Some(kind) = cursor.peek_open() else {
+        let text = cursor.text()?;
+        cursor.close("value")?;
+        return Ok(Value::String(text));
     };
     let kind = kind.to_string();
-    let empty = c.open(&kind)?;
-    let v = match kind.as_str() {
+    let empty = cursor.open(&kind)?;
+    let read = match kind.as_str() {
         "nil" | "ex:nil" => {
             if !empty {
-                c.text()?;
-                c.close(&kind)?;
+                cursor.text()?;
+                cursor.close(&kind)?;
             }
             Value::Null
         }
         "array" => {
-            let mut a = Vec::new();
+            let mut items = Vec::new();
             if !empty {
-                if !c.open("data")? {
-                    while c.peek_open() == Some("value") {
-                        a.push(value(c)?);
+                if !cursor.open("data")? {
+                    while cursor.peek_open() == Some("value") {
+                        items.push(value(cursor)?);
                     }
-                    c.close("data")?;
+                    cursor.close("data")?;
                 }
-                c.close("array")?;
+                cursor.close("array")?;
             }
-            Value::Array(a)
+            Value::Array(items)
         }
         "struct" => {
-            let mut m = Map::new();
+            let mut members = Map::new();
             if !empty {
-                while c.peek_open() == Some("member") {
-                    c.open("member")?;
-                    c.open("name")?;
-                    let n = c.text()?;
-                    c.close("name")?;
-                    let v = value(c)?;
-                    c.close("member")?;
-                    m.insert(n, v);
+                while cursor.peek_open() == Some("member") {
+                    cursor.open("member")?;
+                    cursor.open("name")?;
+                    let name = cursor.text()?;
+                    cursor.close("name")?;
+                    let member = value(cursor)?;
+                    cursor.close("member")?;
+                    members.insert(name, member);
                 }
-                c.close("struct")?;
+                cursor.close("struct")?;
             }
-            Value::Object(m)
+            Value::Object(members)
         }
-        k => {
-            let t = if empty { String::new() } else { let t = c.text()?; c.close(k)?; t };
-            scalar(k, &t)?
+        scalar_kind => {
+            let text = if empty { String::new() } else { let text = cursor.text()?; cursor.close(scalar_kind)?; text };
+            scalar(scalar_kind, &text)?
         }
     };
-    c.close("value")?;
-    Ok(v)
+    cursor.close("value")?;
+    Ok(read)
 }
 
-fn scalar(kind: &str, t: &str) -> Res<Value> {
-    let tt = t.trim();
+fn scalar(kind: &str, text: &str) -> ParseResult<Value> {
+    let trimmed = text.trim();
     Ok(match kind {
-        "int" | "i4" | "i8" | "ex:i8" => Value::Number(tt.parse::<i64>().map_err(|_| format!("<{kind}>{tt}: not a whole number"))?.into()),
-        "double" => Number::from_f64(tt.parse::<f64>().map_err(|_| format!("<double>{tt}: not a number"))?).map(Value::Number).unwrap_or(Value::Null),
-        "boolean" => match tt {
+        "int" | "i4" | "i8" | "ex:i8" => Value::Number(trimmed.parse::<i64>().map_err(|_| format!("<{kind}>{trimmed}: not a whole number"))?.into()),
+        "double" => Number::from_f64(trimmed.parse::<f64>().map_err(|_| format!("<double>{trimmed}: not a number"))?).map(Value::Number).unwrap_or(Value::Null),
+        "boolean" => match trimmed {
             "1" | "true" => Value::Bool(true),
             "0" | "false" => Value::Bool(false),
-            _ => return Err(format!("<boolean>{tt}: 0 or 1")),
+            _ => return Err(format!("<boolean>{trimmed}: 0 or 1")),
         },
-        "string" | "dateTime.iso8601" | "base64" => Value::String(t.to_string()),
-        k => return Err(format!("unknown type <{k}>")),
+        "string" | "dateTime.iso8601" | "base64" => Value::String(text.to_string()),
+        unknown => return Err(format!("unknown type <{unknown}>")),
     })
 }
 
-/// A <methodCall>: its method name and params.
-pub fn parse_call(s: &str) -> Res<(String, Vec<Value>)> {
-    let mut c = Cur { s, i: 0 };
-    c.open("methodCall")?;
-    c.open("methodName")?;
-    let name = c.text()?.trim().to_string();
-    c.close("methodName")?;
-    let mut params = Vec::new();
-    if c.peek_open() == Some("params") && !c.open("params")? {
-        while c.peek_open() == Some("param") {
-            c.open("param")?;
-            params.push(value(&mut c)?);
-            c.close("param")?;
+/// A <methodCall>: its method name and parameters.
+pub fn parse_call(text: &str) -> ParseResult<(String, Vec<Value>)> {
+    let mut cursor = Cursor { text, position: 0 };
+    cursor.open("methodCall")?;
+    cursor.open("methodName")?;
+    let name = cursor.text()?.trim().to_string();
+    cursor.close("methodName")?;
+    let mut parameters = Vec::new();
+    if cursor.peek_open() == Some("params") && !cursor.open("params")? {
+        while cursor.peek_open() == Some("param") {
+            cursor.open("param")?;
+            parameters.push(value(&mut cursor)?);
+            cursor.close("param")?;
         }
-        c.close("params")?;
+        cursor.close("params")?;
     }
-    c.close("methodCall")?;
-    Ok((name, params))
+    cursor.close("methodCall")?;
+    Ok((name, parameters))
 }
 
 /// A <methodResponse>: its one value, or its fault as (code, string).
-pub fn parse_response(s: &str) -> Res<Result<Value, (i64, String)>> {
-    let mut c = Cur { s, i: 0 };
-    c.open("methodResponse")?;
-    if c.peek_open() == Some("fault") {
-        c.open("fault")?;
-        let f = value(&mut c)?;
-        return Ok(Err((f["faultCode"].as_i64().unwrap_or(0), f["faultString"].as_str().unwrap_or("").to_string())));
+pub fn parse_response(text: &str) -> ParseResult<Result<Value, (i64, String)>> {
+    let mut cursor = Cursor { text, position: 0 };
+    cursor.open("methodResponse")?;
+    if cursor.peek_open() == Some("fault") {
+        cursor.open("fault")?;
+        let fault = value(&mut cursor)?;
+        return Ok(Err((fault["faultCode"].as_i64().unwrap_or(0), fault["faultString"].as_str().unwrap_or("").to_string())));
     }
-    c.open("params")?;
-    c.open("param")?;
-    let v = value(&mut c)?;
-    Ok(Ok(v))
+    cursor.open("params")?;
+    cursor.open("param")?;
+    let answer = value(&mut cursor)?;
+    Ok(Ok(answer))
 }
 
-fn write(v: &Value, o: &mut String) {
-    o.push_str("<value>");
-    match v {
-        Value::Null => o.push_str("<nil/>"),
-        Value::Bool(b) => o.push_str(if *b { "<boolean>1</boolean>" } else { "<boolean>0</boolean>" }),
-        Value::Number(n) => match n.as_i64().filter(|i| i32::try_from(*i).is_ok()) {
-            Some(i) => o.push_str(&format!("<int>{i}</int>")),
-            None => o.push_str(&format!("<double>{}</double>", n.as_f64().unwrap_or(0.0))),
+fn write(value: &Value, written: &mut String) {
+    written.push_str("<value>");
+    match value {
+        Value::Null => written.push_str("<nil/>"),
+        Value::Bool(on) => written.push_str(if *on { "<boolean>1</boolean>" } else { "<boolean>0</boolean>" }),
+        Value::Number(number) => match number.as_i64().filter(|whole| i32::try_from(*whole).is_ok()) {
+            Some(whole) => written.push_str(&format!("<int>{whole}</int>")),
+            None => written.push_str(&format!("<double>{}</double>", number.as_f64().unwrap_or(0.0))),
         },
-        Value::String(s) => {
-            o.push_str("<string>");
-            o.push_str(&escape(s));
-            o.push_str("</string>");
+        Value::String(text) => {
+            written.push_str("<string>");
+            written.push_str(&escape(text));
+            written.push_str("</string>");
         }
-        Value::Array(a) => {
-            o.push_str("<array><data>");
-            for x in a {
-                write(x, o);
+        Value::Array(items) => {
+            written.push_str("<array><data>");
+            for item in items {
+                write(item, written);
             }
-            o.push_str("</data></array>");
+            written.push_str("</data></array>");
         }
-        Value::Object(m) => {
-            o.push_str("<struct>");
-            for (k, x) in m {
-                o.push_str("<member><name>");
-                o.push_str(&escape(k));
-                o.push_str("</name>");
-                write(x, o);
-                o.push_str("</member>");
+        Value::Object(members) => {
+            written.push_str("<struct>");
+            for (name, member) in members {
+                written.push_str("<member><name>");
+                written.push_str(&escape(name));
+                written.push_str("</name>");
+                write(member, written);
+                written.push_str("</member>");
             }
-            o.push_str("</struct>");
+            written.push_str("</struct>");
         }
     }
-    o.push_str("</value>");
+    written.push_str("</value>");
 }
 
 /// A JSON value as an XML-RPC <value>.
-pub fn value_xml(v: &Value) -> String {
-    let mut o = String::new();
-    write(v, &mut o);
-    o
+pub fn value_xml(value: &Value) -> String {
+    let mut written = String::new();
+    write(value, &mut written);
+    written
 }
 
 /// A <methodResponse> with one value.
-pub fn response(v: &Value) -> String {
-    format!("<?xml version=\"1.0\"?>\n<methodResponse><params><param>{}</param></params></methodResponse>\n", value_xml(v))
+pub fn response(value: &Value) -> String {
+    format!("<?xml version=\"1.0\"?>\n<methodResponse><params><param>{}</param></params></methodResponse>\n", value_xml(value))
 }
 
 /// A <methodResponse> with a fault.
-pub fn fault(code: i64, msg: &str) -> String {
-    let mut m = Map::new();
-    m.insert("faultCode".into(), code.into());
-    m.insert("faultString".into(), msg.into());
-    format!("<?xml version=\"1.0\"?>\n<methodResponse><fault>{}</fault></methodResponse>\n", value_xml(&Value::Object(m)))
+pub fn fault(code: i64, message: &str) -> String {
+    let mut members = Map::new();
+    members.insert("faultCode".into(), code.into());
+    members.insert("faultString".into(), message.into());
+    format!("<?xml version=\"1.0\"?>\n<methodResponse><fault>{}</fault></methodResponse>\n", value_xml(&Value::Object(members)))
 }
 
-/// A <methodCall>: the procedure and its params (the TransKey first).
-pub fn call(method: &str, params: &[Value]) -> String {
-    let mut o = format!("<?xml version=\"1.0\"?>\n<methodCall><methodName>{}</methodName><params>", escape(method));
-    for p in params {
-        o.push_str("<param>");
-        write(p, &mut o);
-        o.push_str("</param>");
+/// A <methodCall>: the procedure and its parameters (the TransKey first).
+pub fn call(method: &str, parameters: &[Value]) -> String {
+    let mut written = format!("<?xml version=\"1.0\"?>\n<methodCall><methodName>{}</methodName><params>", escape(method));
+    for parameter in parameters {
+        written.push_str("<param>");
+        write(parameter, &mut written);
+        written.push_str("</param>");
     }
-    o.push_str("</params></methodCall>\n");
-    o
+    written.push_str("</params></methodCall>\n");
+    written
 }
 
 #[cfg(test)]
@@ -305,7 +308,7 @@ mod tests {
 
     #[test]
     fn a_call_with_every_type_reads() {
-        let x = r#"<?xml version="1.0"?>
+        let document = r#"<?xml version="1.0"?>
 <!-- a comment -->
 <methodCall><methodName>SetValues</methodName><params>
   <param><value>C0123456789</value></param>
@@ -319,31 +322,31 @@ mod tests {
     <member><name>empty</name><value><array><data/></array></value></member>
   </struct></value></param>
 </params></methodCall>"#;
-        let (m, p) = parse_call(x).unwrap();
-        assert_eq!(m, "SetValues");
-        assert_eq!(p[0], json!("C0123456789"));
-        assert_eq!(p[1], json!({"faders/3/level": -6.5, "faders/3/on": true, "n": 7, "none": null, "txt": "A & B <C> A", "list": [1, "two"], "empty": []}));
+        let (method, parameters) = parse_call(document).unwrap();
+        assert_eq!(method, "SetValues");
+        assert_eq!(parameters[0], json!("C0123456789"));
+        assert_eq!(parameters[1], json!({"faders/3/level": -6.5, "faders/3/on": true, "n": 7, "none": null, "txt": "A & B <C> A", "list": [1, "two"], "empty": []}));
     }
 
     #[test]
-    fn no_params_and_empty_values() {
+    fn no_parameters_and_empty_values() {
         assert_eq!(parse_call("<methodCall><methodName>system.listMethods</methodName></methodCall>").unwrap(), ("system.listMethods".into(), vec![]));
-        let (_, p) = parse_call("<methodCall><methodName>x</methodName><params><param><value/></param><param><value><string/></value></param></params></methodCall>").unwrap();
-        assert_eq!(p, vec![json!(""), json!("")]);
+        let (_, parameters) = parse_call("<methodCall><methodName>x</methodName><params><param><value/></param><param><value><string/></value></param></params></methodCall>").unwrap();
+        assert_eq!(parameters, vec![json!(""), json!("")]);
     }
 
     #[test]
     fn what_is_written_reads_back() {
-        let v = json!({"TransKey": "K1", "Value": -6.5, "N": 3, "Big": 5_000_000_000i64, "On": false, "Nil": null, "List": ["a<b", 1]});
-        let back = parse_response(&response(&v)).unwrap().unwrap();
+        let written = json!({"TransKey": "K1", "Value": -6.5, "N": 3, "Big": 5_000_000_000i64, "On": false, "Nil": null, "List": ["a<b", 1]});
+        let back = parse_response(&response(&written)).unwrap().unwrap();
         assert_eq!(back["Value"], json!(-6.5));
         assert_eq!(back["N"], json!(3));
         assert_eq!(back["Big"].as_f64(), Some(5e9));
         assert_eq!(back["List"], json!(["a<b", 1]));
         assert_eq!(back["Nil"], Value::Null);
         assert_eq!(parse_response(&fault(4, "CONTROL is off")).unwrap(), Err((4, "CONTROL is off".into())));
-        let (m, p) = parse_call(&call("ParameterChange", &[json!("K"), json!([{"Path": "a/b", "Value": true}])])).unwrap();
-        assert_eq!((m.as_str(), p.len()), ("ParameterChange", 2));
+        let (method, parameters) = parse_call(&call("ParameterChange", &[json!("K"), json!([{"Path": "a/b", "Value": true}])])).unwrap();
+        assert_eq!((method.as_str(), parameters.len()), ("ParameterChange", 2));
     }
 
     #[test]

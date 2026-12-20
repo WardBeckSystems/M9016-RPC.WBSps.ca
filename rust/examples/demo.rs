@@ -1,6 +1,6 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! The RPC server alone, with one demo module (DEMO · LEVEL, ON, MODE, RESET, TEMP), to try a client against without a
-//! Tap: `WBS_RPC_PORT=19016 WBS_RPC_LIVE=0 cargo run -p wbs-rpc --example demo` (CONTROL from WBS_RPC_FILE, or
+//! The RPC (Remote Procedure Call) server alone, with one demo module (DEMO · LEVEL, ON, MODE, RESET and the
+//! temperature), to try a client against without a Tap: `WBS_RPC_PORT=19016 WBS_RPC_LIVE=0 cargo run -p wbs-rpc --example demo` (CONTROL from WBS_RPC_FILE, or
 //! `{"control": true}` in it).
 
 use serde_json::{json, Value};
@@ -16,27 +16,27 @@ impl Plugin for Demo {
     fn name(&self) -> &'static str {
         "demo"
     }
-    fn get(&self, path: &str, _q: &str) -> Option<RouteResult> {
-        let g = DEMO.lock().unwrap();
-        (path == "/api/demo").then(|| Ok(json_reply(&json!({"level": g.0, "on": g.1, "mode": if g.2.is_empty() { "A" } else { &g.2 }, "resets": g.3, "temp": 41.5}))))
+    fn get(&self, path: &str, _query: &str) -> Option<RouteResult> {
+        let module = DEMO.lock().unwrap();
+        (path == "/api/demo").then(|| Ok(json_reply(&json!({"level": module.0, "on": module.1, "mode": if module.2.is_empty() { "A" } else { &module.2 }, "resets": module.3, "temp": 41.5}))))
     }
     fn post(&self, path: &str, body: &str) -> Option<RouteResult> {
         if path != "/api/demo" {
             return None;
         }
-        let v: Value = serde_json::from_str(body).ok()?;
-        let mut g = DEMO.lock().unwrap();
-        if let Some(x) = v["level"].as_f64() {
-            g.0 = x;
+        let posted: Value = serde_json::from_str(body).ok()?;
+        let mut module = DEMO.lock().unwrap();
+        if let Some(level) = posted["level"].as_f64() {
+            module.0 = level;
         }
-        if let Some(x) = v["on"].as_bool() {
-            g.1 = x;
+        if let Some(on) = posted["on"].as_bool() {
+            module.1 = on;
         }
-        if let Some(x) = v["mode"].as_str() {
-            g.2 = x.into();
+        if let Some(mode) = posted["mode"].as_str() {
+            module.2 = mode.into();
         }
-        if v["reset"].as_bool() == Some(true) {
-            g.3 += 1;
+        if posted["reset"].as_bool() == Some(true) {
+            module.3 += 1;
         }
         Some(Ok(json_reply(&json!({"ok": true}))))
     }
@@ -54,8 +54,8 @@ fn main() {
     wbs_rpc::plug();
     wbs_plugin::params::refresh(None);
     wbs_rpc::start();
-    let secs: u64 = std::env::var("WBS_RPC_DEMO_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(600);
-    for _ in 0..secs * 4 {
+    let seconds: u64 = std::env::var("WBS_RPC_DEMO_SECS").ok().and_then(|text| text.parse().ok()).unwrap_or(600);
+    for _ in 0..seconds * 4 {
         std::thread::sleep(std::time::Duration::from_millis(250));
         wbs_plugin::params::refresh(None);
     }

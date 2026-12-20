@@ -1,5 +1,5 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! RPC plugs in /api/rpc (the face's), /api/rpc/methods (every procedure) and starts its server on :9016.
+//! RPC (Remote Procedure Call) plugs in /api/rpc (the face's), /api/rpc/methods (every procedure) and starts its server on :9016.
 
 use wbs_plugin::reply::loads_obj;
 use wbs_plugin::{json_reply, Plugin, RouteResult};
@@ -25,7 +25,7 @@ impl Plugin for Rpc {
         }
     }
     fn post(&self, path: &str, body: &str) -> Option<RouteResult> {
-        (path == "/api/rpc").then(|| loads_obj(body).and_then(|d| crate::post(&d)).map(|v| json_reply(&v)))
+        (path == "/api/rpc").then(|| loads_obj(body).and_then(|body| crate::post(&body)).map(|reply| json_reply(&reply)))
     }
 }
 

@@ -1,9 +1,10 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
 /**
- * M9016, the RPC bucket (CONTROL → RPC; user, 2026-12-12: "a control rack created called RPC: the remote procedure calls for
- * all of the IS-12 parameters … the classic gets and sets"). The Tap serves them (this repo's rust/: XML-RPC and
- * JSON-RPC 2.0 on :9016, every call's first param a TransKey, as Riedel's RRCS); this rack is the server's face and a
- * client of its own.
+ * M9016, the RPC (Remote Procedure Call) bucket (CONTROL → RPC; user, 2026-12-12: "a control rack created called RPC:
+ * the remote procedure calls for all of the IS-12 parameters … the classic gets and sets"). The Tap serves them (this
+ * repository's rust/: XML-RPC (eXtensible Markup Language RPC) and JSON-RPC (JavaScript Object Notation RPC) 2.0 on
+ * :9016, every call's first parameter a TransKey, as Riedel's RRCS (Riedel Router Control Service)); this rack is the
+ * server's face and a client of its own.
  *
  *   RPC SERVER  the port, CONTROL (Set and Fire only while on), counts
  *   MODULES     every module with parameters (its IS-12 device); the one picked green
@@ -18,50 +19,52 @@ import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
 import { dotName, setDotAlarm, clearDotAlarm } from '../../src/views/xtm/lib/dot-name';
 import { openDotMenu, dotMenuOpenFrom, closeDotMenu } from '../../src/views/xtm/lib/dot-select';
 import { openDotKeyboard } from '../../src/views/xtm/lib/dot-keyboard';
-import { rpc, type RpcParam } from './rpc';
+import { rpc, type RpcParameter } from './rpc';
 
-const esc = (v: unknown): string =>
-  String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+/** Escapes text for HTML (HyperText Markup Language). */
+const escapeHtml = (value: unknown): string =>
+  String(value ?? '').replace(/[&<>"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[character]!));
 /** The model number on every module of this bucket: the port that the server listens on. */
 const MODEL = 'M9016';
-const MOD_ROWS = 16;
-const OBJ_ROWS = 16;
+const MODULE_ROWS = 16;
+const OBJECT_ROWS = 16;
 const CALL_ROWS = 17;
 const CLIENT_ROWS = 8;
 
-/** a value as a screen shows it, at most `n` characters */
-function shown(v: unknown, p?: RpcParam, n = 8): string {
-  if (p?.kind === 'action') return 'FIRE';
-  if (v === null || v === undefined) return '--';
-  if (typeof v === 'boolean') return v ? 'ON' : 'OFF';
-  if (typeof v === 'number') {
-    const d = Math.abs(v) >= 1000 || Number.isInteger(v) ? 0 : Math.abs(v) >= 100 ? 1 : 2;
-    return v.toFixed(d).slice(0, n);
+/** a value as a screen shows it, at most `characters` characters */
+function shown(value: unknown, parameter?: RpcParameter, characters = 8): string {
+  if (parameter?.kind === 'action') return 'FIRE';
+  if (value === null || value === undefined) return '--';
+  if (typeof value === 'boolean') return value ? 'ON' : 'OFF';
+  if (typeof value === 'number') {
+    const decimals = Math.abs(value) >= 1000 || Number.isInteger(value) ? 0 : Math.abs(value) >= 100 ? 1 : 2;
+    return value.toFixed(decimals).slice(0, characters);
   }
-  return String(v).toUpperCase().slice(0, n);
+  return String(value).toUpperCase().slice(0, characters);
 }
-/** a name as it is shown: the API says rack, the console says BUCKET */
-const said = (s: string): string => s.toUpperCase().replace(/\bRACK(S?)\b/g, 'BUCKET$1');
+/** a name as it is shown: the API (Application Programming Interface) says rack, the console says BUCKET */
+const said = (name: string): string => name.toUpperCase().replace(/\bRACK(S?)\b/g, 'BUCKET$1');
 /** a parameter's name without its module's ("FADERS 3 · LEVEL" → "3 · LEVEL") */
-const short = (p: RpcParam): string => {
-  const parts = p.label.split(' · ');
-  return said(parts.length > 1 ? parts.slice(1).join(' ') : p.label);
+const short = (parameter: RpcParameter): string => {
+  const parts = parameter.label.split(' · ');
+  return said(parts.length > 1 ? parts.slice(1).join(' ') : parameter.label);
 };
-const ago = (t: number): string => {
-  const s = Math.max(0, Date.now() / 1000 - t);
-  return s < 60 ? `${Math.round(s)}S` : s < 3600 ? `${Math.round(s / 60)}M` : `${Math.round(s / 3600)}H`;
+/** how long ago a time in seconds was, as a screen shows it */
+const ago = (time: number): string => {
+  const seconds = Math.max(0, Date.now() / 1000 - time);
+  return seconds < 60 ? `${Math.round(seconds)}S` : seconds < 3600 ? `${Math.round(seconds / 60)}M` : `${Math.round(seconds / 3600)}H`;
 };
 
 export class RpcView {
   private path = '';
-  private modTop = 0;
-  private objTop = 0;
+  private moduleTop = 0;
+  private objectTop = 0;
   private parts = new Map<string, string>();
 
-  constructor(private el: HTMLElement) {}
+  constructor(private element: HTMLElement) {}
 
   build(): this {
-    this.el.innerHTML = `<div class="wbs-bay ir-bay rpc-bay">
+    this.element.innerHTML = `<div class="wbs-bay ir-bay rpc-bay">
       ${this.shell('server', 1, 'RPC SERVER')}
       ${this.shell('modules', 1, 'MODULES')}
       ${this.shell('objects', 2, 'OBJECTS')}
@@ -70,17 +73,17 @@ export class RpcView {
       ${this.shell('calls', 2, 'CALLS')}
     </div>`;
     rpc.onChange(() => this.paint());
-    this.el.querySelectorAll('.rpc-mod').forEach((m) => rpc.watch(m));
-    this.el.addEventListener('click', (e) => this.click(e));
-    this.el.addEventListener('wheel', (e) => this.wheel(e), { passive: false });
-    this.el.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && (e.target as HTMLElement).matches('[role="button"]')) { e.preventDefault(); this.click(e); } });
-    registerApiHover((el) => this.apiOf(el));
+    this.element.querySelectorAll('.rpc-mod').forEach((module) => rpc.watch(module));
+    this.element.addEventListener('click', (event) => this.click(event));
+    this.element.addEventListener('wheel', (event) => this.wheel(event), { passive: false });
+    this.element.addEventListener('keydown', (event) => { if ((event.key === 'Enter' || event.key === ' ') && (event.target as HTMLElement).matches('[role="button"]')) { event.preventDefault(); this.click(event); } });
+    registerApiHover((element) => this.apiOf(element));
     this.paint();
     return this;
   }
 
-  private shell(id: string, w: number, does: string): string {
-    return `<section class="wbs-mod ir-mod rpc-mod rpc-${id}" data-rack-units="${w}" style="--rack-units:${w}" aria-label="${MODEL} ${does}">
+  private shell(id: string, units: number, does: string): string {
+    return `<section class="wbs-mod ir-mod rpc-mod rpc-${id}" data-rack-units="${units}" style="--rack-units:${units}" aria-label="${MODEL} ${does}">
       <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>${MODEL}</span></div>
       <div class="rpc-body" data-rpc-part="${id}"></div>
       <div class="wbs-mod-does">${does}</div>
@@ -90,198 +93,198 @@ export class RpcView {
   /** a module's insides, swapped only when they changed (a menu or keyboard open: left alone) */
   private put(id: string, html: string): void {
     if (this.parts.get(id) === html) return;
-    const el = this.el.querySelector<HTMLElement>(`[data-rpc-part="${id}"]`);
-    if (!el) return;
+    const part = this.element.querySelector<HTMLElement>(`[data-rpc-part="${id}"]`);
+    if (!part) return;
     this.parts.set(id, html);
-    el.innerHTML = html;
+    part.innerHTML = html;
   }
 
-  private get param(): RpcParam | undefined { return rpc.params.find((p) => p.path === this.path); }
+  private get parameter(): RpcParameter | undefined { return rpc.parameters.find((parameter) => parameter.path === this.path); }
 
   private paint(): void {
     if (document.querySelector('.dm-menu, .dm-kbd')) return;
     const idle = rpc.online ? '' : ' ir-idle';
-    const s = rpc.s;
-    if (!this.param && rpc.params.length && !rpc.params.some((p) => p.path === this.path)) this.path = rpc.params[0].path;
+    const status = rpc.status;
+    if (!this.parameter && rpc.parameters.length && !rpc.parameters.some((parameter) => parameter.path === this.path)) this.path = rpc.parameters[0].path;
 
     // SERVER
-    const where = !s ? 'NO TAP' : !s.serving ? 'PORT BUSY' : s.local_only ? 'THIS PC' : 'ALL NETS';
+    const where = !status ? 'NO TAP' : !status.serving ? 'PORT BUSY' : status.local_only ? 'THIS PC' : 'ALL NETS';
     this.put('server', `
-      <div class="wbs-mod-grp${idle}" data-title="PORT">${dotName(s ? `:${s.port}` : ':----', 10, '', s?.serving ? 'green' : 'red')}${dotName(where, 10, '', 'red')}</div>
+      <div class="wbs-mod-grp${idle}" data-title="PORT">${dotName(status ? `:${status.port}` : ':----', 10, '', status?.serving ? 'green' : 'red')}${dotName(where, 10, '', 'red')}</div>
       <div class="wbs-mod-grp${idle}"><div class="wbs-keys" style="--wbs-keys:1">
-        <button type="button" class="wbs-key${s?.control ? ' active' : ''}" data-rpc="control" aria-pressed="${!!s?.control}" title="${s?.control ? 'CONTROL on: clients may Set and Fire. Press for read only' : 'CONTROL off: read only. Press to let clients Set and Fire'}">CONTROL</button>
+        <button type="button" class="wbs-key${status?.control ? ' active' : ''}" data-rpc="control" aria-pressed="${!!status?.control}" title="${status?.control ? 'CONTROL on: clients may Set and Fire. Press for read only' : 'CONTROL off: read only. Press to let clients Set and Fire'}">CONTROL</button>
       </div></div>
       <div class="wbs-mod-grp${idle}" data-title="COUNT"><div class="rpc-lines">
-        ${[['PROCS', s?.procedures], ['PARAMS', s?.parameters], ['MODULES', s?.modules], ['CALLS', s?.requests], ['FAULTS', s?.faults], ['CLIENTS', s?.clients.length]]
-          .map(([k, v]) => dotName(`${String(k).padEnd(7)}${String(v ?? '--').padStart(3)}`, 10, '', k === 'FAULTS' && Number(v) > 0 ? 'yellow' : 'red')).join('')}
+        ${[['PROCS', status?.procedures], ['PARAMS', status?.parameters], ['MODULES', status?.modules], ['CALLS', status?.requests], ['FAULTS', status?.faults], ['CLIENTS', status?.clients.length]]
+          .map(([label, count]) => dotName(`${String(label).padEnd(7)}${String(count ?? '--').padStart(3)}`, 10, '', label === 'FAULTS' && Number(count) > 0 ? 'yellow' : 'red')).join('')}
       </div></div>
       <div class="wbs-mod-grp${idle}" data-title="PROTOCOL">${dotName('XML-RPC', 10, '', 'red')}${dotName('JSON-RPC 2', 10, '', 'red')}</div>`);
 
     // MODULES
-    this.modTop = Math.max(0, Math.min(this.modTop, rpc.modules.length - MOD_ROWS));
-    const mods = Array.from({ length: MOD_ROWS }, (_, i) => {
-      const m = rpc.modules[this.modTop + i];
-      if (!m) return `<div class="rpc-row rpc-empty">${dotName(' ', 10)}</div>`;
-      const on = m === rpc.module;
-      return `<div class="rpc-row" role="button" tabindex="0" data-rpc-mod="${esc(m)}" title="${esc(said(m))}">${dotName(said(m), 10, '', on ? 'green' : 'red')}</div>`;
+    this.moduleTop = Math.max(0, Math.min(this.moduleTop, rpc.modules.length - MODULE_ROWS));
+    const moduleRows = Array.from({ length: MODULE_ROWS }, (_, row) => {
+      const module = rpc.modules[this.moduleTop + row];
+      if (!module) return `<div class="rpc-row rpc-empty">${dotName(' ', 10)}</div>`;
+      const on = module === rpc.module;
+      return `<div class="rpc-row" role="button" tabindex="0" data-rpc-mod="${escapeHtml(module)}" title="${escapeHtml(said(module))}">${dotName(said(module), 10, '', on ? 'green' : 'red')}</div>`;
     }).join('');
-    this.put('modules', `<div class="wbs-mod-grp rpc-list-grp${idle}" data-title="IS-12 DEVICES"><div class="rpc-list" data-rpc-scroll="mod">${mods}</div></div>
-      ${this.upDown('mod', this.modTop, rpc.modules.length, MOD_ROWS, idle)}`);
+    this.put('modules', `<div class="wbs-mod-grp rpc-list-grp${idle}" data-title="IS-12 DEVICES"><div class="rpc-list" data-rpc-scroll="mod">${moduleRows}</div></div>
+      ${this.upDown('mod', this.moduleTop, rpc.modules.length, MODULE_ROWS, idle)}`);
 
     // OBJECTS
-    this.objTop = Math.max(0, Math.min(this.objTop, rpc.params.length - OBJ_ROWS));
-    const objs = Array.from({ length: OBJ_ROWS }, (_, i) => {
-      const p = rpc.params[this.objTop + i];
-      if (!p) return `<div class="rpc-row rpc-empty">${dotName(' ', 20)}</div>`;
-      const on = p.path === this.path;
-      const lit = on || p.value === true;
-      return `<div class="rpc-row" role="button" tabindex="0" data-rpc-obj="${esc(p.path)}" title="${esc(`${p.label}: ${p.path}`)}">${dotName(`${short(p).slice(0, 13).padEnd(13)}${shown(p.value, p, 6).padStart(7)}`, 20, '', lit ? 'green' : 'red')}</div>`;
+    this.objectTop = Math.max(0, Math.min(this.objectTop, rpc.parameters.length - OBJECT_ROWS));
+    const objectRows = Array.from({ length: OBJECT_ROWS }, (_, row) => {
+      const parameter = rpc.parameters[this.objectTop + row];
+      if (!parameter) return `<div class="rpc-row rpc-empty">${dotName(' ', 20)}</div>`;
+      const on = parameter.path === this.path;
+      const lit = on || parameter.value === true;
+      return `<div class="rpc-row" role="button" tabindex="0" data-rpc-obj="${escapeHtml(parameter.path)}" title="${escapeHtml(`${parameter.label}: ${parameter.path}`)}">${dotName(`${short(parameter).slice(0, 13).padEnd(13)}${shown(parameter.value, parameter, 6).padStart(7)}`, 20, '', lit ? 'green' : 'red')}</div>`;
     }).join('');
-    this.put('objects', `<div class="wbs-mod-grp rpc-list-grp${idle}" data-title="${esc(said(rpc.module || 'PARAMETERS'))}"><div class="rpc-list" data-rpc-scroll="obj">${objs}</div></div>
-      ${this.upDown('obj', this.objTop, rpc.params.length, OBJ_ROWS, idle)}`);
+    this.put('objects', `<div class="wbs-mod-grp rpc-list-grp${idle}" data-title="${escapeHtml(said(rpc.module || 'PARAMETERS'))}"><div class="rpc-list" data-rpc-scroll="obj">${objectRows}</div></div>
+      ${this.upDown('obj', this.objectTop, rpc.parameters.length, OBJECT_ROWS, idle)}`);
 
     // GET · SET
-    this.put('proc', this.procHtml(idle));
-    const ans = this.el.querySelector('[data-rpc-answer]');
-    const a = rpc.answer;
-    if (ans) { if (a?.fault) setDotAlarm(ans, a.fault.message, 20); else clearDotAlarm(ans); }
+    this.put('proc', this.procedureHtml(idle));
+    const answerScreen = this.element.querySelector('[data-rpc-answer]');
+    const answer = rpc.answer;
+    if (answerScreen) { if (answer?.fault) setDotAlarm(answerScreen, answer.fault.message, 20); else clearDotAlarm(answerScreen); }
 
     // CLIENTS
-    const cl = s?.clients ?? [];
-    const rows = cl.length
-      ? cl.slice(0, CLIENT_ROWS).map((c) => `<div class="rpc-row" role="button" tabindex="0" data-rpc-client="${c.id}" title="${esc(`${c.url}: ${c.sent} sent${c.filter ? `, only ${c.filter.join(' ')}` : ''}${c.error ? `, ${c.error}` : ''}. Click to drop it`)}">
-          ${dotName(`${c.host}`.slice(0, 10), 10, '', c.fails ? 'yellow' : 'green')}${dotName(`:${c.port} ${c.sent}`.slice(0, 10), 10, '', 'red')}</div>`).join('')
+    const clients = status?.clients ?? [];
+    const rows = clients.length
+      ? clients.slice(0, CLIENT_ROWS).map((client) => `<div class="rpc-row" role="button" tabindex="0" data-rpc-client="${client.id}" title="${escapeHtml(`${client.url}: ${client.sent} sent${client.filter ? `, only ${client.filter.join(' ')}` : ''}${client.error ? `, ${client.error}` : ''}. Click to drop it`)}">
+          ${dotName(`${client.host}`.slice(0, 10), 10, '', client.fails ? 'yellow' : 'green')}${dotName(`:${client.port} ${client.sent}`.slice(0, 10), 10, '', 'red')}</div>`).join('')
       : dotName('NO CLIENTS', 10, '', 'red');
     this.put('clients', `<div class="wbs-mod-grp rpc-list-grp${idle}" data-title="EVENTS TO"><div class="rpc-list">${rows}</div></div>`);
 
     // CALLS
-    const calls = (s?.calls ?? []).slice(0, CALL_ROWS).map((c) => {
-      const who = c.from === 'XTM' ? 'XTM' : c.from.split('.').pop() ?? '';
-      const tail = c.ok ? `${c.ms < 10 ? c.ms.toFixed(1) : Math.round(c.ms)}MS` : `F${c.fault?.code ?? ''}`;
-      return `<div class="rpc-row" title="${esc(`${c.method} from ${c.from} (${c.via}) ${ago(c.t)} ago, TransKey ${c.tk ?? ''}${c.fault ? `: ${c.fault.message}` : ''}`)}">${dotName(`${c.method.slice(0, 12).padEnd(12)}${who.slice(0, 3).padStart(4)}${tail.padStart(5)}`.slice(0, 21), 21, '', c.ok ? 'green' : 'yellow')}</div>`;
+    const calls = (status?.calls ?? []).slice(0, CALL_ROWS).map((call) => {
+      const who = call.from === 'XTM' ? 'XTM' : call.from.split('.').pop() ?? '';
+      const tail = call.ok ? `${call.ms < 10 ? call.ms.toFixed(1) : Math.round(call.ms)}MS` : `F${call.fault?.code ?? ''}`;
+      return `<div class="rpc-row" title="${escapeHtml(`${call.method} from ${call.from} (${call.via}) ${ago(call.t)} ago, TransKey ${call.tk ?? ''}${call.fault ? `: ${call.fault.message}` : ''}`)}">${dotName(`${call.method.slice(0, 12).padEnd(12)}${who.slice(0, 3).padStart(4)}${tail.padStart(5)}`.slice(0, 21), 21, '', call.ok ? 'green' : 'yellow')}</div>`;
     }).join('') || dotName('NO CALLS YET', 21, '', 'red');
     this.put('calls', `<div class="wbs-mod-grp rpc-list-grp${idle}" data-title="LAST CALLS"><div class="rpc-list">${calls}</div></div>`);
   }
 
-  private upDown(which: string, top: number, n: number, rows: number, idle: string): string {
+  private upDown(which: string, top: number, total: number, rows: number, idle: string): string {
     return `<div class="wbs-mod-grp${idle}"><div class="wbs-keys" style="--wbs-keys:2">
       <button type="button" class="wbs-key" data-rpc-up="${which}"${top <= 0 ? ' disabled' : ''} title="Up a screen">UP</button>
-      <button type="button" class="wbs-key" data-rpc-down="${which}"${top + rows >= n ? ' disabled' : ''} title="Down a screen">DOWN</button>
+      <button type="button" class="wbs-key" data-rpc-down="${which}"${top + rows >= total ? ' disabled' : ''} title="Down a screen">DOWN</button>
     </div></div>`;
   }
 
-  private procHtml(idle: string): string {
-    const p = this.param;
-    if (!p) return `<div class="wbs-mod-grp${idle}" data-title="OBJECT">${dotName('PICK ONE', 20)}</div>`;
-    const pr = rpc.procs(p.path);
-    const ctl = !!rpc.s?.control;
-    const range = p.kind === 'number' ? `${p.min} … ${p.max}${p.unit ? ` ${p.unit}` : ''}` : p.kind === 'enum' ? (p.options ?? []).join(' ') : p.kind.toUpperCase();
+  private procedureHtml(idle: string): string {
+    const parameter = this.parameter;
+    if (!parameter) return `<div class="wbs-mod-grp${idle}" data-title="OBJECT">${dotName('PICK ONE', 20)}</div>`;
+    const procedures = rpc.procedures(parameter.path);
+    const control = !!rpc.status?.control;
+    const range = parameter.kind === 'number' ? `${parameter.min} … ${parameter.max}${parameter.unit ? ` ${parameter.unit}` : ''}` : parameter.kind === 'enum' ? (parameter.options ?? []).join(' ') : parameter.kind.toUpperCase();
     let set = '';
-    const off = ctl ? '' : ' disabled';
-    const why = ctl ? '' : ' (CONTROL is off: read only)';
-    if (pr.fire) {
-      set = `<div class="wbs-keys" style="--wbs-keys:1"><button type="button" class="wbs-key" data-rpc-set="fire"${off} title="${esc(`${pr.fire}${why}`)}">FIRE</button></div>`;
-    } else if (pr.set && p.kind === 'bool') {
+    const off = control ? '' : ' disabled';
+    const why = control ? '' : ' (CONTROL is off: read only)';
+    if (procedures.fire) {
+      set = `<div class="wbs-keys" style="--wbs-keys:1"><button type="button" class="wbs-key" data-rpc-set="fire"${off} title="${escapeHtml(`${procedures.fire}${why}`)}">FIRE</button></div>`;
+    } else if (procedures.set && parameter.kind === 'bool') {
       set = `<div class="wbs-keys" style="--wbs-keys:2">
-        <button type="button" class="wbs-key${p.value === true ? ' active' : ''}" data-rpc-set="on"${off} title="${esc(`${pr.set} true${why}`)}">ON</button>
-        <button type="button" class="wbs-key${p.value === false ? ' active' : ''}" data-rpc-set="off"${off} title="${esc(`${pr.set} false${why}`)}">OFF</button></div>`;
-    } else if (pr.set && p.kind === 'enum') {
-      const o = p.options ?? [];
-      set = o.length <= 4
-        ? `<div class="wbs-keys" style="--wbs-keys:${Math.max(1, o.length)}">${o.map((x) => `<button type="button" class="wbs-key${p.value === x ? ' active' : ''}" data-rpc-set="opt" data-v="${esc(x)}"${off} title="${esc(`${pr.set} ${x}${why}`)}">${esc(x.toUpperCase().slice(0, 6))}</button>`).join('')}</div>`
-        : `<div class="wbs-keys" style="--wbs-keys:1"><button type="button" class="wbs-key" data-rpc-set="menu"${off} title="${esc(`${pr.set}: one of ${o.join(', ')}${why}`)}">PICK</button></div>`;
-    } else if (pr.set && p.kind === 'number') {
+        <button type="button" class="wbs-key${parameter.value === true ? ' active' : ''}" data-rpc-set="on"${off} title="${escapeHtml(`${procedures.set} true${why}`)}">ON</button>
+        <button type="button" class="wbs-key${parameter.value === false ? ' active' : ''}" data-rpc-set="off"${off} title="${escapeHtml(`${procedures.set} false${why}`)}">OFF</button></div>`;
+    } else if (procedures.set && parameter.kind === 'enum') {
+      const options = parameter.options ?? [];
+      set = options.length <= 4
+        ? `<div class="wbs-keys" style="--wbs-keys:${Math.max(1, options.length)}">${options.map((option) => `<button type="button" class="wbs-key${parameter.value === option ? ' active' : ''}" data-rpc-set="opt" data-v="${escapeHtml(option)}"${off} title="${escapeHtml(`${procedures.set} ${option}${why}`)}">${escapeHtml(option.toUpperCase().slice(0, 6))}</button>`).join('')}</div>`
+        : `<div class="wbs-keys" style="--wbs-keys:1"><button type="button" class="wbs-key" data-rpc-set="menu"${off} title="${escapeHtml(`${procedures.set}: one of ${options.join(', ')}${why}`)}">PICK</button></div>`;
+    } else if (procedures.set && parameter.kind === 'number') {
       set = `<div class="wbs-keys" style="--wbs-keys:3">
-        <button type="button" class="wbs-key" data-rpc-set="dn"${off} title="${esc(`${pr.set} a step (${p.step}) down${why}`)}">−</button>
-        <button type="button" class="wbs-key" data-rpc-set="type"${off} title="${esc(`${pr.set}: type a value, ${range}${why}`)}">SET</button>
-        <button type="button" class="wbs-key" data-rpc-set="up"${off} title="${esc(`${pr.set} a step (${p.step}) up${why}`)}">+</button></div>`;
-    } else if (pr.set) {
-      set = `<div class="wbs-keys" style="--wbs-keys:1"><button type="button" class="wbs-key" data-rpc-set="type"${off} title="${esc(`${pr.set}: type it${why}`)}">SET</button></div>`;
+        <button type="button" class="wbs-key" data-rpc-set="dn"${off} title="${escapeHtml(`${procedures.set} a step (${parameter.step}) down${why}`)}">−</button>
+        <button type="button" class="wbs-key" data-rpc-set="type"${off} title="${escapeHtml(`${procedures.set}: type a value, ${range}${why}`)}">SET</button>
+        <button type="button" class="wbs-key" data-rpc-set="up"${off} title="${escapeHtml(`${procedures.set} a step (${parameter.step}) up${why}`)}">+</button></div>`;
+    } else if (procedures.set) {
+      set = `<div class="wbs-keys" style="--wbs-keys:1"><button type="button" class="wbs-key" data-rpc-set="type"${off} title="${escapeHtml(`${procedures.set}: type it${why}`)}">SET</button></div>`;
     }
-    const a = rpc.answer;
-    const res = a && !a.fault ? a.result ?? {} : null;
-    const val = res ? ('Value' in res ? shown(res.Value, undefined, 10) : 'Fired' in res ? 'FIRED' : 'OK') : '';
+    const answer = rpc.answer;
+    const result = answer && !answer.fault ? answer.result ?? {} : null;
+    const shownResult = result ? ('Value' in result ? shown(result.Value, undefined, 10) : 'Fired' in result ? 'FIRED' : 'OK') : '';
     return `
-      <div class="wbs-mod-grp${idle}" data-title="OBJECT">${dotName(short(p), 20, '', 'green')}${dotName(p.path.toUpperCase(), 20)}${dotName(range.toUpperCase(), 20)}</div>
-      <div class="wbs-mod-grp${idle}" data-title="VALUE">${dotName(shown(p.value, p, 10), 10, 'rpc-big', p.value === true ? 'green' : 'red')}</div>
-      <div class="wbs-mod-grp${idle}" data-title="GET">${dotName(pr.get ?? 'NO GET', 20, '', pr.get ? 'green' : 'red')}
-        <div class="wbs-keys" style="--wbs-keys:1"><button type="button" class="wbs-key" data-rpc-get${pr.get ? '' : ' disabled'} title="${esc(pr.get ? `${pr.get}(TransKey)` : 'not read')}">GET</button></div></div>
-      <div class="wbs-mod-grp${idle}" data-title="${pr.fire ? 'FIRE' : 'SET'}">${dotName(pr.fire ?? pr.set ?? 'READ ONLY', 20, '', 'yellow')}${set}</div>
-      <div class="wbs-mod-grp${idle}" data-title="ANSWER">${dotName(a ? a.tk : 'TRANSKEY', 20, '', 'red')}${dotName(a ? a.method : '', 20, '', 'red')}<div data-rpc-answer>${dotName(val, 20, '', 'green')}</div></div>`;
+      <div class="wbs-mod-grp${idle}" data-title="OBJECT">${dotName(short(parameter), 20, '', 'green')}${dotName(parameter.path.toUpperCase(), 20)}${dotName(range.toUpperCase(), 20)}</div>
+      <div class="wbs-mod-grp${idle}" data-title="VALUE">${dotName(shown(parameter.value, parameter, 10), 10, 'rpc-big', parameter.value === true ? 'green' : 'red')}</div>
+      <div class="wbs-mod-grp${idle}" data-title="GET">${dotName(procedures.get ?? 'NO GET', 20, '', procedures.get ? 'green' : 'red')}
+        <div class="wbs-keys" style="--wbs-keys:1"><button type="button" class="wbs-key" data-rpc-get${procedures.get ? '' : ' disabled'} title="${escapeHtml(procedures.get ? `${procedures.get}(TransKey)` : 'not read')}">GET</button></div></div>
+      <div class="wbs-mod-grp${idle}" data-title="${procedures.fire ? 'FIRE' : 'SET'}">${dotName(procedures.fire ?? procedures.set ?? 'READ ONLY', 20, '', 'yellow')}${set}</div>
+      <div class="wbs-mod-grp${idle}" data-title="ANSWER">${dotName(answer ? answer.transKey : 'TRANSKEY', 20, '', 'red')}${dotName(answer ? answer.method : '', 20, '', 'red')}<div data-rpc-answer>${dotName(shownResult, 20, '', 'green')}</div></div>`;
   }
 
-  private wheel(e: WheelEvent): void {
-    const l = (e.target as HTMLElement).closest<HTMLElement>('[data-rpc-scroll]');
-    if (!l) return;
-    e.preventDefault();
-    const d = Math.sign(e.deltaY) * 3;
-    if (l.dataset.rpcScroll === 'mod') this.modTop += d; else this.objTop += d;
+  private wheel(event: WheelEvent): void {
+    const list = (event.target as HTMLElement).closest<HTMLElement>('[data-rpc-scroll]');
+    if (!list) return;
+    event.preventDefault();
+    const rows = Math.sign(event.deltaY) * 3;
+    if (list.dataset.rpcScroll === 'mod') this.moduleTop += rows; else this.objectTop += rows;
     this.paint();
   }
 
-  private click(e: Event): void {
-    const t = e.target as HTMLElement;
+  private click(event: Event): void {
+    const target = event.target as HTMLElement;
     if (!rpc.online) return;
-    if (t.closest('[data-rpc="control"]')) { void rpc.control(!rpc.s?.control); return; }
-    const up = t.closest<HTMLElement>('[data-rpc-up]'), dn = t.closest<HTMLElement>('[data-rpc-down]');
-    if (up || dn) {
-      const which = (up ?? dn)!.dataset[up ? 'rpcUp' : 'rpcDown'];
-      const d = up ? -1 : 1;
-      if (which === 'mod') this.modTop += d * MOD_ROWS; else this.objTop += d * OBJ_ROWS;
+    if (target.closest('[data-rpc="control"]')) { void rpc.control(!rpc.status?.control); return; }
+    const upKey = target.closest<HTMLElement>('[data-rpc-up]'), downKey = target.closest<HTMLElement>('[data-rpc-down]');
+    if (upKey || downKey) {
+      const which = (upKey ?? downKey)!.dataset[upKey ? 'rpcUp' : 'rpcDown'];
+      const direction = upKey ? -1 : 1;
+      if (which === 'mod') this.moduleTop += direction * MODULE_ROWS; else this.objectTop += direction * OBJECT_ROWS;
       this.paint();
       return;
     }
-    const m = t.closest<HTMLElement>('[data-rpc-mod]');
-    if (m) { this.objTop = 0; this.path = ''; rpc.pick(m.dataset.rpcMod!); return; }
-    const o = t.closest<HTMLElement>('[data-rpc-obj]');
-    if (o) { this.path = o.dataset.rpcObj!; rpc.answer = null; this.paint(); return; }
-    const c = t.closest<HTMLElement>('[data-rpc-client]');
-    if (c) {
-      if (dotMenuOpenFrom(c)) { closeDotMenu(); return; }
-      const id = +c.dataset.rpcClient!;
-      openDotMenu(c, [{ value: '', label: 'KEEP IT' }, { value: 'drop', label: 'DROP CLIENT' }], '', (v) => { if (v === 'drop') void rpc.drop(id); }, undefined, 'the client');
+    const moduleRow = target.closest<HTMLElement>('[data-rpc-mod]');
+    if (moduleRow) { this.objectTop = 0; this.path = ''; rpc.pick(moduleRow.dataset.rpcMod!); return; }
+    const objectRow = target.closest<HTMLElement>('[data-rpc-obj]');
+    if (objectRow) { this.path = objectRow.dataset.rpcObj!; rpc.answer = null; this.paint(); return; }
+    const clientRow = target.closest<HTMLElement>('[data-rpc-client]');
+    if (clientRow) {
+      if (dotMenuOpenFrom(clientRow)) { closeDotMenu(); return; }
+      const id = +clientRow.dataset.rpcClient!;
+      openDotMenu(clientRow, [{ value: '', label: 'KEEP IT' }, { value: 'drop', label: 'DROP CLIENT' }], '', (choice) => { if (choice === 'drop') void rpc.drop(id); }, undefined, 'the client');
       return;
     }
-    const p = this.param;
-    if (!p) return;
-    const pr = rpc.procs(p.path);
-    if (t.closest('[data-rpc-get]') && pr.get) { void rpc.call(pr.get); return; }
-    const b = t.closest<HTMLElement>('[data-rpc-set]');
-    if (!b) return;
-    const how = b.dataset.rpcSet;
-    if (how === 'fire' && pr.fire) { void rpc.call(pr.fire); return; }
-    if (!pr.set) return;
-    if (how === 'on' || how === 'off') { void rpc.call(pr.set, how === 'on'); return; }
-    if (how === 'opt') { void rpc.call(pr.set, b.dataset.v); return; }
+    const parameter = this.parameter;
+    if (!parameter) return;
+    const procedures = rpc.procedures(parameter.path);
+    if (target.closest('[data-rpc-get]') && procedures.get) { void rpc.call(procedures.get); return; }
+    const setKey = target.closest<HTMLElement>('[data-rpc-set]');
+    if (!setKey) return;
+    const how = setKey.dataset.rpcSet;
+    if (how === 'fire' && procedures.fire) { void rpc.call(procedures.fire); return; }
+    if (!procedures.set) return;
+    if (how === 'on' || how === 'off') { void rpc.call(procedures.set, how === 'on'); return; }
+    if (how === 'opt') { void rpc.call(procedures.set, setKey.dataset.v); return; }
     if (how === 'menu') {
-      if (dotMenuOpenFrom(b)) { closeDotMenu(); return; }
-      openDotMenu(b, (p.options ?? []).map((x) => ({ value: x, label: x.toUpperCase() })), String(p.value ?? ''), (v) => void rpc.call(pr.set!, v), undefined, 'the value it sets');
+      if (dotMenuOpenFrom(setKey)) { closeDotMenu(); return; }
+      openDotMenu(setKey, (parameter.options ?? []).map((option) => ({ value: option, label: option.toUpperCase() })), String(parameter.value ?? ''), (option) => void rpc.call(procedures.set!, option), undefined, 'the value it sets');
       return;
     }
     if (how === 'up' || how === 'dn') {
-      const now = typeof p.value === 'number' ? p.value : p.min ?? 0;
-      const step = p.step && p.step > 0 ? p.step : ((p.max ?? 1) - (p.min ?? 0)) / 100;
-      void rpc.call(pr.set, Math.min(p.max ?? Infinity, Math.max(p.min ?? -Infinity, now + (how === 'up' ? step : -step))));
+      const now = typeof parameter.value === 'number' ? parameter.value : parameter.min ?? 0;
+      const step = parameter.step && parameter.step > 0 ? parameter.step : ((parameter.max ?? 1) - (parameter.min ?? 0)) / 100;
+      void rpc.call(procedures.set, Math.min(parameter.max ?? Infinity, Math.max(parameter.min ?? -Infinity, now + (how === 'up' ? step : -step))));
       return;
     }
     if (how === 'type') {
-      openDotKeyboard({ title: short(p).slice(0, 16), value: p.value === null || p.value === undefined ? '' : String(p.value), max: 16, done: (v) => {
-        if (p.kind === 'number') { const n = parseFloat(v); if (Number.isFinite(n)) void rpc.call(pr.set!, n); return; }
-        void rpc.call(pr.set!, v);
+      openDotKeyboard({ title: short(parameter).slice(0, 16), value: parameter.value === null || parameter.value === undefined ? '' : String(parameter.value), max: 16, done: (typed) => {
+        if (parameter.kind === 'number') { const number = parseFloat(typed); if (Number.isFinite(number)) void rpc.call(procedures.set!, number); return; }
+        void rpc.call(procedures.set!, typed);
       } });
     }
   }
 
-  private apiOf(el: Element): ApiTarget | null {
-    if (!this.el.contains(el)) return null;
-    const h = el as HTMLElement;
+  private apiOf(element: Element): ApiTarget | null {
+    if (!this.element.contains(element)) return null;
+    const hovered = element as HTMLElement;
     const module = 'RPC', does = 'XML-RPC / JSON-RPC gets and sets of every IS-12 parameter, on :9016';
-    if (h.closest('[data-rpc="control"]')) return { module, does, control: 'CONTROL', value: rpc.s?.control ? 'ON' : 'OFF', range: 'true / false', method: 'POST', path: '/api/rpc', body: { control: !rpc.s?.control }, read: '/api/rpc → .control' };
-    const p = this.param;
-    if (p && h.closest('[data-rpc-get], [data-rpc-set]')) {
-      const pr = rpc.procs(p.path);
-      const name = h.closest('[data-rpc-get]') ? pr.get : pr.fire ?? pr.set;
-      return { module, does, control: name ?? p.path, value: shown(p.value, p, 12), range: p.kind, method: 'POST', path: '/api/rpc', body: { call: { method: name, params: ['X0000000001'] } }, read: `/api/params?module=${p.module} → ${p.path}` };
+    if (hovered.closest('[data-rpc="control"]')) return { module, does, control: 'CONTROL', value: rpc.status?.control ? 'ON' : 'OFF', range: 'true / false', method: 'POST', path: '/api/rpc', body: { control: !rpc.status?.control }, read: '/api/rpc → .control' };
+    const parameter = this.parameter;
+    if (parameter && hovered.closest('[data-rpc-get], [data-rpc-set]')) {
+      const procedures = rpc.procedures(parameter.path);
+      const name = hovered.closest('[data-rpc-get]') ? procedures.get : procedures.fire ?? procedures.set;
+      return { module, does, control: name ?? parameter.path, value: shown(parameter.value, parameter, 12), range: parameter.kind, method: 'POST', path: '/api/rpc', body: { call: { method: name, params: ['X0000000001'] } }, read: `/api/params?module=${parameter.module} → ${parameter.path}` };
     }
     return null;
   }

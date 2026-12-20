@@ -1,6 +1,6 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! The procedures end to end: a test module with parameters in the registry, called over XML-RPC and JSON-RPC, gets
-//! and sets through its own POST, CONTROL, faults, and a registered client called back.
+//! The procedures end to end: a test module with parameters in the registry, called over XML-RPC (eXtensible Markup
+//! Language Remote Procedure Call) and JSON-RPC (JavaScript Object Notation Remote Procedure Call), gets and sets through its own POST, CONTROL, faults, and a registered client called back.
 
 use super::*;
 use serde_json::json;
@@ -20,35 +20,35 @@ impl Plugin for TestModule {
     fn name(&self) -> &'static str {
         "rpctest"
     }
-    fn get(&self, path: &str, _q: &str) -> Option<RouteResult> {
-        let g = lock(&MODULE);
-        (path == "/api/rpctest").then(|| Ok(json_reply(&json!({"level": g.0, "on": g.1, "mode": if g.2.is_empty() { "A" } else { &g.2 }, "resets": g.3, "temp": 41.5}))))
+    fn get(&self, path: &str, _query: &str) -> Option<RouteResult> {
+        let module = lock(&MODULE);
+        (path == "/api/rpctest").then(|| Ok(json_reply(&json!({"level": module.0, "on": module.1, "mode": if module.2.is_empty() { "A" } else { &module.2 }, "resets": module.3, "temp": 41.5}))))
     }
     fn post(&self, path: &str, body: &str) -> Option<RouteResult> {
         if path != "/api/rpctest" {
             return None;
         }
-        let v: Value = serde_json::from_str(body).unwrap();
-        let mut g = lock(&MODULE);
-        if let Some(x) = v["level"].as_f64() {
-            g.0 = x;
+        let posted: Value = serde_json::from_str(body).unwrap();
+        let mut module = lock(&MODULE);
+        if let Some(level) = posted["level"].as_f64() {
+            module.0 = level;
         }
-        if let Some(x) = v["on"].as_bool() {
-            g.1 = x;
+        if let Some(on) = posted["on"].as_bool() {
+            module.1 = on;
         }
-        if let Some(x) = v["mode"].as_str() {
-            g.2 = x.into();
+        if let Some(mode) = posted["mode"].as_str() {
+            module.2 = mode.into();
         }
-        if v["reset"].as_bool() == Some(true) {
-            g.3 += 1;
+        if posted["reset"].as_bool() == Some(true) {
+            module.3 += 1;
         }
         Some(Ok(json_reply(&json!({"ok": true}))))
     }
 }
 
 fn setup() {
-    static S: Once = Once::new();
-    S.call_once(|| {
+    static SET_UP: Once = Once::new();
+    SET_UP.call_once(|| {
         std::env::set_var("WBS_RPC_FILE", std::env::temp_dir().join(format!("wbs-rpc-test-{}.json", std::process::id())));
         wbs_plugin::register(&TestModule);
         wbs_plugin::params::declare(vec![
@@ -62,17 +62,17 @@ fn setup() {
     });
 }
 
-fn call(name: &str, p: &[Value]) -> methods::Out {
-    methods::dispatch(&Call { from: "127.0.0.1".into() }, name, p)
+fn call(name: &str, parameters: &[Value]) -> methods::Outcome {
+    methods::dispatch(&Call { from: "127.0.0.1".into() }, name, parameters)
 }
 
 #[test]
 fn every_parameter_has_its_own_procedures() {
     setup();
     assert_eq!(methods::camel("coms/stn/3/talk-back"), "ComsStn3TalkBack");
-    let names: Vec<String> = methods::list().iter().map(|m| m["name"].as_str().unwrap().to_string()).collect();
-    for n in ["GetRpctestLevel", "SetRpctestLevel", "GetRpctestOn", "SetRpctestMode", "FireRpctestReset", "GetRpctestTemp", "GetValue", "system.multicall"] {
-        assert!(names.contains(&n.to_string()), "{n} listed");
+    let names: Vec<String> = methods::list().iter().map(|procedure| procedure["name"].as_str().unwrap().to_string()).collect();
+    for name in ["GetRpctestLevel", "SetRpctestLevel", "GetRpctestOn", "SetRpctestMode", "FireRpctestReset", "GetRpctestTemp", "GetValue", "system.multicall"] {
+        assert!(names.contains(&name.to_string()), "{name} listed");
     }
     assert!(!names.contains(&"SetRpctestTemp".to_string()), "read only: no Set");
     assert!(!names.contains(&"GetRpctestReset".to_string()), "an action: no Get");
@@ -84,22 +84,22 @@ fn every_parameter_has_its_own_procedures() {
 #[test]
 fn gets_read_and_the_transkey_comes_back() {
     setup();
-    let r = call("GetRpctestTemp", &[json!("C0123456789")]).unwrap();
-    assert_eq!(r, json!({"TransKey": "C0123456789", "Value": 41.5, "Rev": r["Rev"]}));
-    assert_eq!(r.as_object().unwrap().keys().next().unwrap(), "TransKey");
-    let o = call("GetObjectProperty", &[json!("K"), json!("rpctest/level")]).unwrap();
-    assert_eq!((o["Object"]["Type"].clone(), o["Object"]["Set"].clone(), o["Object"]["Unit"].clone()), (json!("double"), json!("SetRpctestLevel"), json!("dB")));
-    let l = call("GetObjectList", &[json!("K"), json!("rpctest")]).unwrap();
-    assert_eq!(l["Objects"].as_array().unwrap().len(), 5);
-    let v = call("GetValues", &[json!("K"), json!(["rpctest/temp", "rpctest/mode"])]).unwrap();
-    assert_eq!(v["Values"], json!({"rpctest/temp": 41.5, "rpctest/mode": "A"}));
+    let answer = call("GetRpctestTemp", &[json!("C0123456789")]).unwrap();
+    assert_eq!(answer, json!({"TransKey": "C0123456789", "Value": 41.5, "Rev": answer["Rev"]}));
+    assert_eq!(answer.as_object().unwrap().keys().next().unwrap(), "TransKey");
+    let property = call("GetObjectProperty", &[json!("K"), json!("rpctest/level")]).unwrap();
+    assert_eq!((property["Object"]["Type"].clone(), property["Object"]["Set"].clone(), property["Object"]["Unit"].clone()), (json!("double"), json!("SetRpctestLevel"), json!("dB")));
+    let objects = call("GetObjectList", &[json!("K"), json!("rpctest")]).unwrap();
+    assert_eq!(objects["Objects"].as_array().unwrap().len(), 5);
+    let values = call("GetValues", &[json!("K"), json!(["rpctest/temp", "rpctest/mode"])]).unwrap();
+    assert_eq!(values["Values"], json!({"rpctest/temp": 41.5, "rpctest/mode": "A"}));
     assert!(call("GetChanges", &[json!("K"), json!(0)]).unwrap()["Values"]["rpctest/temp"] == json!(41.5));
 }
 
 #[test]
 fn faults_say_what_is_wrong() {
     setup();
-    assert_eq!(call("GetRpctestTemp", &[]).unwrap_err().0, methods::fault::BAD_PARAMS);
+    assert_eq!(call("GetRpctestTemp", &[]).unwrap_err().0, methods::fault::BAD_PARAMETERS);
     assert_eq!(call("NoSuchThing", &[json!("K")]).unwrap_err().0, methods::fault::NO_METHOD);
     assert_eq!(call("GetValue", &[json!("K"), json!("nope/nope")]).unwrap_err().0, methods::fault::NO_OBJECT);
     assert_eq!(call("SetRpctestTemp", &[json!("K"), json!(3)]).unwrap_err().0, methods::fault::NO_METHOD);
@@ -108,7 +108,7 @@ fn faults_say_what_is_wrong() {
 #[test]
 fn sets_only_under_control_and_through_the_module() {
     setup();
-    let _t = lock(&TURNS);
+    let _turn = lock(&TURNS);
     set_control(false);
     assert_eq!(call("SetRpctestLevel", &[json!("K"), json!(-3)]).unwrap_err().0, methods::fault::CONTROL_OFF);
     assert_eq!(call("FireRpctestReset", &[json!("K")]).unwrap_err().0, methods::fault::CONTROL_OFF);
@@ -119,9 +119,9 @@ fn sets_only_under_control_and_through_the_module() {
     assert_eq!(call("SetValue", &[json!("K"), json!("rpctest/level"), json!(99)]).unwrap()["Value"], json!(12.0));
     assert_eq!(call("SetValue", &[json!("K"), json!("rpctest/temp"), json!(1)]).unwrap_err().0, methods::fault::READ_ONLY);
     assert_eq!(call("SetValue", &[json!("K"), json!("rpctest/mode"), json!("Z")]).unwrap_err().0, methods::fault::SET_FAILED);
-    let r = call("SetValues", &[json!("K"), json!({"rpctest/on": true, "rpctest/mode": "Z", "rpctest/level": -20})]).unwrap();
-    assert_eq!(r["Values"], json!({"rpctest/on": true, "rpctest/level": -20.0}));
-    assert!(r["Errors"]["rpctest/mode"].as_str().unwrap().contains("one of A, B"));
+    let answer = call("SetValues", &[json!("K"), json!({"rpctest/on": true, "rpctest/mode": "Z", "rpctest/level": -20})]).unwrap();
+    assert_eq!(answer["Values"], json!({"rpctest/on": true, "rpctest/level": -20.0}));
+    assert!(answer["Errors"]["rpctest/mode"].as_str().unwrap().contains("one of A, B"));
     let before = lock(&MODULE).3;
     assert_eq!(call("FireRpctestReset", &[json!("K")]).unwrap()["Fired"], json!(true));
     assert_eq!(lock(&MODULE).3, before + 1);
@@ -131,81 +131,81 @@ fn sets_only_under_control_and_through_the_module() {
 #[test]
 fn xml_rpc_and_json_rpc_on_the_wire() {
     setup();
-    let (ct, x) = server::answer("10.0.0.9", &xml::call("GetRpctestTemp", &[json!("T1")]));
-    assert_eq!(ct, "text/xml");
-    assert_eq!(xml::parse_response(&x).unwrap().unwrap()["Value"], json!(41.5));
-    let (_, x) = server::answer("10.0.0.9", "<methodCall><methodName>GetValue</methodName><params><param><value>T</value></param></params></methodCall>");
-    assert_eq!(xml::parse_response(&x).unwrap().unwrap_err().0, methods::fault::BAD_PARAMS);
-    let (_, x) = server::answer("10.0.0.9", "<oops>");
-    assert_eq!(xml::parse_response(&x).unwrap().unwrap_err().0, methods::fault::PARSE);
-    let (ct, j) = server::answer("10.0.0.9", r#"[{"jsonrpc":"2.0","id":1,"method":"GetRpctestTemp","params":["J1"]},{"jsonrpc":"2.0","method":"GetAlive","params":["N"]},{"jsonrpc":"2.0","id":2,"method":"Nope","params":["J2"]}]"#);
-    assert_eq!(ct, "application/json");
-    let j: Value = serde_json::from_str(&j).unwrap();
-    assert_eq!(j.as_array().unwrap().len(), 2, "the notification has no answer");
-    assert_eq!(j[0]["result"]["TransKey"], json!("J1"));
-    assert_eq!(j[1]["error"]["code"], json!(methods::fault::NO_METHOD));
-    let m = call("system.multicall", &[json!([{"methodName": "GetAlive", "params": ["a"]}, {"methodName": "Nope", "params": ["b"]}])]).unwrap();
-    assert_eq!(m[0][0]["Alive"], json!(true));
-    assert_eq!(m[1]["faultCode"], json!(methods::fault::NO_METHOD));
+    let (content_type, written) = server::answer("10.0.0.9", &xml::call("GetRpctestTemp", &[json!("T1")]));
+    assert_eq!(content_type, "text/xml");
+    assert_eq!(xml::parse_response(&written).unwrap().unwrap()["Value"], json!(41.5));
+    let (_, written) = server::answer("10.0.0.9", "<methodCall><methodName>GetValue</methodName><params><param><value>T</value></param></params></methodCall>");
+    assert_eq!(xml::parse_response(&written).unwrap().unwrap_err().0, methods::fault::BAD_PARAMETERS);
+    let (_, written) = server::answer("10.0.0.9", "<oops>");
+    assert_eq!(xml::parse_response(&written).unwrap().unwrap_err().0, methods::fault::PARSE);
+    let (content_type, written) = server::answer("10.0.0.9", r#"[{"jsonrpc":"2.0","id":1,"method":"GetRpctestTemp","params":["J1"]},{"jsonrpc":"2.0","method":"GetAlive","params":["N"]},{"jsonrpc":"2.0","id":2,"method":"Nope","params":["J2"]}]"#);
+    assert_eq!(content_type, "application/json");
+    let answers: Value = serde_json::from_str(&written).unwrap();
+    assert_eq!(answers.as_array().unwrap().len(), 2, "the notification has no answer");
+    assert_eq!(answers[0]["result"]["TransKey"], json!("J1"));
+    assert_eq!(answers[1]["error"]["code"], json!(methods::fault::NO_METHOD));
+    let results = call("system.multicall", &[json!([{"methodName": "GetAlive", "params": ["a"]}, {"methodName": "Nope", "params": ["b"]}])]).unwrap();
+    assert_eq!(results[0][0]["Alive"], json!(true));
+    assert_eq!(results[1]["faultCode"], json!(methods::fault::NO_METHOD));
 }
 
 /// A client's XML-RPC server: every methodCall it gets, sent on.
 fn fake_client() -> (u16, std::sync::mpsc::Receiver<(String, Vec<Value>)>) {
-    let l = TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = l.local_addr().unwrap().port();
-    let (tx, rx) = std::sync::mpsc::channel();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        for s in l.incoming().flatten() {
-            let tx = tx.clone();
+        for stream in listener.incoming().flatten() {
+            let sender = sender.clone();
             std::thread::spawn(move || {
-                let mut w = s.try_clone().unwrap();
-                let mut r = BufReader::new(s);
-                let mut len = 0;
+                let mut writer = stream.try_clone().unwrap();
+                let mut reader = BufReader::new(stream);
+                let mut length = 0;
                 loop {
-                    let mut h = String::new();
-                    if r.read_line(&mut h).unwrap_or(0) == 0 {
+                    let mut header = String::new();
+                    if reader.read_line(&mut header).unwrap_or(0) == 0 {
                         return;
                     }
-                    if h.trim().is_empty() {
+                    if header.trim().is_empty() {
                         break;
                     }
-                    if let Some(v) = h.to_ascii_lowercase().strip_prefix("content-length:") {
-                        len = v.trim().parse().unwrap();
+                    if let Some(value) = header.to_ascii_lowercase().strip_prefix("content-length:") {
+                        length = value.trim().parse().unwrap();
                     }
                 }
-                let mut b = vec![0; len];
-                r.read_exact(&mut b).unwrap();
-                let _ = tx.send(xml::parse_call(&String::from_utf8_lossy(&b)).unwrap());
+                let mut body = vec![0; length];
+                reader.read_exact(&mut body).unwrap();
+                let _ = sender.send(xml::parse_call(&String::from_utf8_lossy(&body)).unwrap());
                 let body = xml::response(&json!(["ok"]));
-                let _ = write!(w, "HTTP/1.1 200 OK\r\nContent-Type: text/xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                let _ = write!(writer, "HTTP/1.1 200 OK\r\nContent-Type: text/xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
             });
         }
     });
-    (port, rx)
+    (port, receiver)
 }
 
 #[test]
 fn a_registered_client_is_called_back() {
     setup();
-    let _t = lock(&TURNS);
-    let (port, rx) = fake_client();
-    let r = call("RegisterForEvents", &[json!("EV1"), json!(port), json!("/rrcs"), json!(["rpctest/"]), json!("127.0.0.1")]).unwrap();
-    let id = r["Client"].as_u64().unwrap();
+    let _turn = lock(&TURNS);
+    let (port, receiver) = fake_client();
+    let answer = call("RegisterForEvents", &[json!("EV1"), json!(port), json!("/rrcs"), json!(["rpctest/"]), json!("127.0.0.1")]).unwrap();
+    let id = answer["Client"].as_u64().unwrap();
     std::thread::sleep(Duration::from_millis(250));
     set_control(true);
     call("SetValue", &[json!("K"), json!("rpctest/level"), json!(-7)]).unwrap();
     set_control(false);
     let mut got = Vec::new();
     let until = std::time::Instant::now() + Duration::from_secs(3);
-    while std::time::Instant::now() < until && !(got.iter().any(|(m, _): &(String, Vec<Value>)| m == "ParameterChange") && got.iter().any(|(m, _)| m == "ControlChange")) {
-        if let Ok(c) = rx.recv_timeout(Duration::from_millis(100)) {
-            got.push(c);
+    while std::time::Instant::now() < until && !(got.iter().any(|(method, _): &(String, Vec<Value>)| method == "ParameterChange") && got.iter().any(|(method, _)| method == "ControlChange")) {
+        if let Ok(received) = receiver.recv_timeout(Duration::from_millis(100)) {
+            got.push(received);
         }
     }
-    let pc = got.iter().find(|(m, _)| m == "ParameterChange").expect("ParameterChange called");
-    assert_eq!(pc.1[0], json!("EV1"));
-    assert!(pc.1[1].as_array().unwrap().iter().any(|c| c["Path"] == "rpctest/level" && c["Value"] == json!(-7.0)));
-    assert!(got.iter().any(|(m, _)| m == "ControlChange"));
+    let parameter_change = got.iter().find(|(method, _)| method == "ParameterChange").expect("ParameterChange called");
+    assert_eq!(parameter_change.1[0], json!("EV1"));
+    assert!(parameter_change.1[1].as_array().unwrap().iter().any(|change| change["Path"] == "rpctest/level" && change["Value"] == json!(-7.0)));
+    assert!(got.iter().any(|(method, _)| method == "ControlChange"));
     assert_eq!(call("UnregisterForAllEvents", &[json!("EV1"), json!(port), json!("/rrcs"), json!("127.0.0.1")]).unwrap()["Removed"], json!(1));
     assert!(!events::drop_id(id));
 }
@@ -213,13 +213,13 @@ fn a_registered_client_is_called_back() {
 #[test]
 fn a_client_registers_only_itself() {
     setup();
-    let _t = lock(&TURNS);
-    let reg = |from: &str, host: &str| {
-        let r = methods::dispatch(&Call { from: from.into() }, "RegisterForAllEvents", &[json!("H"), json!(9), json!("/own"), json!(host)]);
-        if r.is_ok() {
+    let _turn = lock(&TURNS);
+    let register = |from: &str, host: &str| {
+        let outcome = methods::dispatch(&Call { from: from.into() }, "RegisterForAllEvents", &[json!("H"), json!(9), json!("/own"), json!(host)]);
+        if outcome.is_ok() {
             methods::dispatch(&Call { from: from.into() }, "UnregisterForAllEvents", &[json!("H"), json!(9), json!("/own"), json!(host)]).unwrap();
         }
-        r.map(|_| ()).map_err(|e| e.0)
+        outcome.map(|_| ()).map_err(|fault| fault.0)
     };
     let before = events::count();
     for (from, host) in [
@@ -232,32 +232,32 @@ fn a_client_registers_only_itself() {
         ("XTM", ""),
         ("XTM", "127.0.0.1"),
     ] {
-        assert_eq!(reg(from, host), Err(methods::fault::BAD_PARAMS), "{host} from {from}");
+        assert_eq!(register(from, host), Err(methods::fault::BAD_PARAMETERS), "{host} from {from}");
         assert_eq!(events::count(), before, "no client, so no thread");
     }
     for (from, host) in [("10.0.0.9", "10.0.0.9"), ("10.0.0.9", ""), ("127.0.0.1", "localhost"), ("127.0.0.1", "127.0.0.1"), ("::1", "127.0.0.1")] {
-        assert_eq!(reg(from, host), Ok(()), "{host} from {from}");
+        assert_eq!(register(from, host), Ok(()), "{host} from {from}");
     }
     // the same for another's events: they are not stopped
-    assert_eq!(call("UnregisterForAllEvents", &[json!("H"), json!(9), json!("/own"), json!("10.0.0.9")]).unwrap_err().0, methods::fault::BAD_PARAMS);
+    assert_eq!(call("UnregisterForAllEvents", &[json!("H"), json!(9), json!("/own"), json!("10.0.0.9")]).unwrap_err().0, methods::fault::BAD_PARAMETERS);
 }
 
 #[test]
 fn sixteen_clients_and_no_more() {
     setup();
-    let _t = lock(&TURNS);
-    let reg = |n: usize| call("RegisterForAllEvents", &[json!("F"), json!(9), json!(format!("/full/{n}"))]);
+    let _turn = lock(&TURNS);
+    let register = |number: usize| call("RegisterForAllEvents", &[json!("F"), json!(9), json!(format!("/full/{number}"))]);
     assert_eq!(events::count(), 0);
-    for n in 0..events::MAX {
-        reg(n).unwrap();
+    for number in 0..events::MOST_CLIENTS {
+        register(number).unwrap();
     }
-    let e = reg(events::MAX).unwrap_err();
-    assert_eq!(e.0, methods::fault::CLIENTS_FULL);
-    assert!(e.1.contains("16 clients"), "{}", e.1);
+    let fault = register(events::MOST_CLIENTS).unwrap_err();
+    assert_eq!(fault.0, methods::fault::CLIENTS_FULL);
+    assert!(fault.1.contains("16 clients"), "{}", fault.1);
     assert_eq!(events::count(), 16);
-    reg(3).expect("a client that is there registers again");
-    for n in 0..events::MAX {
-        call("UnregisterForAllEvents", &[json!("F"), json!(9), json!(format!("/full/{n}"))]).unwrap();
+    register(3).expect("a client that is there registers again");
+    for number in 0..events::MOST_CLIENTS {
+        call("UnregisterForAllEvents", &[json!("F"), json!(9), json!(format!("/full/{number}"))]).unwrap();
     }
     assert_eq!(events::count(), 0);
 }
@@ -265,84 +265,85 @@ fn sixteen_clients_and_no_more() {
 #[test]
 fn the_server_answers_over_http() {
     setup();
-    let l = TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = l.local_addr().unwrap().port();
-    std::thread::spawn(move || server::serve(l));
-    let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || server::serve(listener));
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
     // two calls on one connection (kept alive)
-    for tk in ["H1", "H2"] {
-        let body = xml::call("GetAlive", &[json!(tk)]);
-        write!(s, "POST /RPC2 HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: text/xml\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
-        let mut r = BufReader::new(s.try_clone().unwrap());
-        let mut len = 0;
+    for trans_key in ["H1", "H2"] {
+        let body = xml::call("GetAlive", &[json!(trans_key)]);
+        write!(stream, "POST /RPC2 HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: text/xml\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+        let mut length = 0;
         loop {
-            let mut h = String::new();
-            r.read_line(&mut h).unwrap();
-            if h.trim().is_empty() {
+            let mut header = String::new();
+            reader.read_line(&mut header).unwrap();
+            if header.trim().is_empty() {
                 break;
             }
-            if let Some(v) = h.to_ascii_lowercase().strip_prefix("content-length:") {
-                len = v.trim().parse().unwrap();
+            if let Some(value) = header.to_ascii_lowercase().strip_prefix("content-length:") {
+                length = value.trim().parse().unwrap();
             }
         }
-        let mut b = vec![0; len];
-        r.read_exact(&mut b).unwrap();
-        assert_eq!(xml::parse_response(&String::from_utf8_lossy(&b)).unwrap().unwrap()["TransKey"], json!(tk));
+        let mut body = vec![0; length];
+        reader.read_exact(&mut body).unwrap();
+        assert_eq!(xml::parse_response(&String::from_utf8_lossy(&body)).unwrap().unwrap()["TransKey"], json!(trans_key));
     }
 }
 
 /// One request on its own line to a server: its whole answer, the headers in lower case.
 fn http(port: u16, head: &str) -> String {
     let body = xml::call("GetAlive", &[json!("W")]);
-    let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
-    write!(s, "POST / HTTP/1.1\r\n{head}Connection: close\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
-    let mut out = String::new();
-    s.read_to_string(&mut out).unwrap();
-    out.to_ascii_lowercase()
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    write!(stream, "POST / HTTP/1.1\r\n{head}Connection: close\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).unwrap();
+    answer.to_ascii_lowercase()
 }
 
 #[test]
 fn only_ward_beck_pages_may_call_and_programs_are_answered() {
     setup();
-    let l = TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = l.local_addr().unwrap().port();
-    std::thread::spawn(move || server::serve(l));
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || server::serve(listener));
     for (what, head) in [
         ("another page", "Host: 127.0.0.1\r\nOrigin: https://evil.example\r\n"),
         ("a page on a rebound name", "Host: evil.example\r\nOrigin: http://evil.example\r\n"),
         ("a Ward-Beck page under a rebound name", "Host: evil.example\r\nOrigin: https://xtm.wbsps.ca\r\n"),
     ] {
-        let a = http(port, head);
-        assert!(a.starts_with("http/1.1 403") && !a.contains("access-control") && !a.contains("alive"), "{what}: {a}");
+        let answer = http(port, head);
+        assert!(answer.starts_with("http/1.1 403") && !answer.contains("access-control") && !answer.contains("alive"), "{what}: {answer}");
     }
-    let a = http(port, "Host: 127.0.0.1\r\nOrigin: https://xtm.wbsps.ca\r\n");
-    assert!(a.starts_with("http/1.1 200") && a.contains("access-control-allow-origin: https://xtm.wbsps.ca\r\n"), "{a}");
+    let answer = http(port, "Host: 127.0.0.1\r\nOrigin: https://xtm.wbsps.ca\r\n");
+    assert!(answer.starts_with("http/1.1 200") && answer.contains("access-control-allow-origin: https://xtm.wbsps.ca\r\n"), "{answer}");
     for head in [format!("Host: 127.0.0.1:{port}\r\n"), "Host: localhost\r\n".into(), String::new()] {
-        let a = http(port, &head);
-        assert!(a.starts_with("http/1.1 200") && a.contains("alive") && !a.contains("access-control"), "no Origin: {a}");
+        let answer = http(port, &head);
+        assert!(answer.starts_with("http/1.1 200") && answer.contains("alive") && !answer.contains("access-control"), "no Origin: {answer}");
     }
-    // DNS rebinding with no Origin, and a LAN address that is not the one the caller reached (Tap #72)
+    // DNS (Domain Name System) rebinding with no Origin, and a LAN (local area network) address that is not the one
+    // the caller reached (Tap #72)
     for head in ["Host: rebound.example\r\n", "Host: 192.168.1.5:9016\r\n"] {
-        let a = http(port, head);
-        assert!(a.starts_with("http/1.1 403") && !a.contains("alive"), "{head}: {a}");
+        let answer = http(port, head);
+        assert!(answer.starts_with("http/1.1 403") && !answer.contains("alive"), "{head}: {answer}");
     }
 }
 
-/// A 1 MiB header line gets 431 or a close, and the server still answers after it (Tap #76).
+/// A 1 mebibyte header line gets 431 or a close, and the server still answers after it (Tap #76).
 #[test]
 fn a_huge_head_is_refused() {
     setup();
-    let l = TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = l.local_addr().unwrap().port();
-    std::thread::spawn(move || server::serve(l));
-    let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || server::serve(listener));
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
     let mut big = b"GET / HTTP/1.1\r\nX-Big: ".to_vec();
     big.extend(std::iter::repeat_n(b'a', 1 << 20));
-    let _ = s.write_all(&big);
-    let mut out = Vec::new();
-    let _ = s.read_to_end(&mut out);
-    let a = String::from_utf8_lossy(&out);
-    assert!(a.is_empty() || a.starts_with("HTTP/1.1 431"), "{a}");
+    let _ = stream.write_all(&big);
+    let mut received = Vec::new();
+    let _ = stream.read_to_end(&mut received);
+    let answer = String::from_utf8_lossy(&received);
+    assert!(answer.is_empty() || answer.starts_with("HTTP/1.1 431"), "{answer}");
     assert!(http(port, "Host: 127.0.0.1\r\n").starts_with("http/1.1 200"));
 }
 
@@ -351,14 +352,14 @@ fn a_huge_head_is_refused() {
 fn a_taken_port_serves_when_freed() {
     setup();
     let held = TcpListener::bind("127.0.0.1:0").unwrap();
-    let p = held.local_addr().unwrap().port();
-    let b = listen(p, true, Duration::from_millis(50));
-    assert!(!b.serving() && b.port_taken());
+    let port = held.local_addr().unwrap().port();
+    let binding = listen(port, true, Duration::from_millis(50));
+    assert!(!binding.serving() && binding.port_taken());
     drop(held);
-    let t = std::time::Instant::now();
-    while !b.serving() && t.elapsed() < Duration::from_secs(5) {
+    let started = std::time::Instant::now();
+    while !binding.serving() && started.elapsed() < Duration::from_secs(5) {
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert_eq!(b.served(), Some((p, true)));
-    assert!(http(p, "Host: 127.0.0.1\r\n").starts_with("http/1.1 200"));
+    assert_eq!(binding.served(), Some((port, true)));
+    assert!(http(port, "Host: 127.0.0.1\r\n").starts_with("http/1.1 200"));
 }
