@@ -50,7 +50,7 @@ Open the XTM at [#rpc](https://xtm.wbsps.ca/#rpc). The [Ward-Beck Audio Tap](htt
 **M9016 RPC Server**
 
 1. WATCH PORT. Clients call this port.
-2. WATCH CONTROL lit (on by default): clients may set values. PUSH it for read only.
+2. WATCH CONTROL: lit lets clients set.
 3. WATCH CALLS count up when a client calls.
 
 **M9016 RPC Modules**
@@ -69,7 +69,7 @@ Open the XTM at [#rpc](https://xtm.wbsps.ca/#rpc). The [Ward-Beck Audio Tap](htt
 
 1. PICK a parameter in the list beside it.
 2. PUSH GET to read it.
-3. WATCH CONTROL lit at RPC SERVER (on by default; PUSH it if it is dark).
+3. WATCH CONTROL lit at RPC SERVER.
 4. PUSH SET, or ON, or OFF.
 5. WATCH ANSWER show what the server said.
 
@@ -181,34 +181,34 @@ Crate [`wbs-rpc`](https://github.com/WardBeckSystems/M9016-RPC.WBSps.ca/tree/mai
 
 | Public item | What it does |
 |---|---|
-| `const MAX: usize = 16` (`events`) | Most clients at one time. |
+| `const MOST_CLIENTS: usize = 16` (`events`) | Most clients at one time. |
 | `struct Client` (`events`) | A client registered for events: an XML-RPC server that is called back. |
 | `fn url(&self) -> String` (`events`, `Client`) | The address that the events go to. |
 | `fn count() -> usize` (`events`) | How many clients are registered. |
-| `fn add(host: &str, port: u16, path: &str, tk: Value, filter: Option<Vec<String>>) -> Option<u64>` (`events`) | A client registered (the same host, port and path again: its TransKey and filter replaced). |
+| `fn add(host: &str, port: u16, path: &str, trans_key: Value, filter: Option<Vec<String>>) -> Option<u64>` (`events`) | A client registered (the same host, port and path again: its TransKey and filter replaced). |
 | `fn remove(host: &str, port: u16, path: &str) -> usize` (`events`) | Clients at host:port path stopped (path "" = any). |
-| `fn drop_id(id: u64) -> bool` (`events`) | A client stopped by its id (the face's DROP). |
-| `fn list() -> Vec<Value>` (`events`) | Every client as JSON, for GET /api/rpc. |
-| `type Out = Result<Value, (i64, String)>` (`methods`) | What a procedure gives: its answer, or a fault as (code, message). |
+| `fn drop_id(id: u64) -> bool` (`events`) | A client stopped by its identifier (the face's DROP). |
+| `fn list() -> Vec<Value>` (`events`) | Every client as JSON (JavaScript Object Notation), for GET /api/rpc (the TransKey under "tk", as on the wire). |
+| `type Outcome = Result<Value, (i64, String)>` (`methods`) | What a procedure gives: its answer, or a fault as (code, message). |
 | `fn camel(path: &str) -> String` (`methods`) | A path as a procedure's name: its words and numbers, each word capitalised ("faders/3/level" → "Faders3Level"). |
-| `fn names(p: &Param) -> (Option<String>, Option<String>)` (`methods`) | What the parameter's own procedures are: (Get…, Set…) or (None, Fire…) for an action. |
-| `fn describe(p: &Param, value: &Value, rev: u64) -> Value` (`methods`) | A parameter described (GetObjectProperty, the face's browser). |
-| `const GENERIC: &[(&str, &str, &str)]` (`methods`) | The generic procedures: name, signature (return then params, XML-RPC introspection), help. |
+| `fn names(parameter: &Param) -> (Option<String>, Option<String>)` (`methods`) | What the parameter's own procedures are: (Get…, Set…) or (None, Fire…) for an action. |
+| `fn describe(parameter: &Param, value: &Value, revision: u64) -> Value` (`methods`) | A parameter described (GetObjectProperty, the face's browser). |
+| `const GENERIC: &[(&str, &str, &str)]` (`methods`) | The generic procedures: name, signature (return then parameters, XML-RPC introspection), help. |
 | `fn list() -> Vec<Value>` (`methods`) | Every procedure: the generic ones, then each parameter's. |
-| `fn dispatch(c: &Call, name: &str, p: &[Value]) -> Out` (`methods`) | One call, answered. |
+| `fn dispatch(caller: &Call, name: &str, parameters: &[Value]) -> Outcome` (`methods`) | One call, answered. |
 | `fn plug()` | Plug RPC into the host. |
 | `fn answer(from: &str, body: &str) -> (&'static str, String)` (`server`) | One body answered: (content type, body). |
-| `fn serve(l: TcpListener)` (`server`) | Serve forever on `l`. |
-| `type Res<T> = Result<T, String>` (`xml`) | A parse error, said plainly. |
-| `fn escape(s: &str) -> String` (`xml`) | A text made safe for XML (& &lt; > "). |
-| `fn parse_call(s: &str) -> Res<(String, Vec<Value>)>` (`xml`) | A &lt;methodCall>: its method name and params. |
-| `fn parse_response(s: &str) -> Res<Result<Value, (i64, String)>>` (`xml`) | A &lt;methodResponse>: its one value, or its fault as (code, string). |
-| `fn value_xml(v: &Value) -> String` (`xml`) | A JSON value as an XML-RPC &lt;value>. |
-| `fn response(v: &Value) -> String` (`xml`) | A &lt;methodResponse> with one value. |
-| `fn fault(code: i64, msg: &str) -> String` (`xml`) | A &lt;methodResponse> with a fault. |
-| `fn call(method: &str, params: &[Value]) -> String` (`xml`) | A &lt;methodCall>: the procedure and its params (the TransKey first). |
+| `fn serve(listener: TcpListener)` (`server`) | Serve forever on `listener`. |
+| `type ParseResult<Parsed> = Result<Parsed, String>` (`xml`) | A parse error, said plainly. |
+| `fn escape(text: &str) -> String` (`xml`) | A text made safe for XML (& &lt; > "). |
+| `fn parse_call(text: &str) -> ParseResult<(String, Vec<Value>)>` (`xml`) | A &lt;methodCall>: its method name and parameters. |
+| `fn parse_response(text: &str) -> ParseResult<Result<Value, (i64, String)>>` (`xml`) | A &lt;methodResponse>: its one value, or its fault as (code, string). |
+| `fn value_xml(value: &Value) -> String` (`xml`) | A JSON value as an XML-RPC &lt;value>. |
+| `fn response(value: &Value) -> String` (`xml`) | A &lt;methodResponse> with one value. |
+| `fn fault(code: i64, message: &str) -> String` (`xml`) | A &lt;methodResponse> with a fault. |
+| `fn call(method: &str, parameters: &[Value]) -> String` (`xml`) | A &lt;methodCall>: the procedure and its parameters (the TransKey first). |
 | `const PROTOCOL: &str = "WBS RPC 1.0"` | This protocol's name and version (GetVersion). |
-| `struct Call` | Who called (an IP, or "XTM" for the face's own calls). |
+| `struct Call` | Who called (an IP (Internet Protocol) address, or "XTM" for the face's own calls). |
 | `fn port() -> u16` | The port that the server listens on: WBS_RPC_PORT, else 9016. |
 | `fn quiet() -> bool` | Serve this machine only: the install profile announces nothing, or a dry run (WBS_RPC_LIVE=1: every interface). |
 | `fn control() -> bool` | CONTROL: Set and Fire work only while it is on. |
@@ -217,7 +217,7 @@ Crate [`wbs-rpc`](https://github.com/WardBeckSystems/M9016-RPC.WBSps.ca/tree/mai
 | `fn start()` | Binds the port and serves on a thread of its own. |
 | `fn devices() -> Vec<wbs_plugin::Device>` | Its device for GET /api/plugins: the server. |
 | `fn status() -> Value` | GET /api/rpc |
-| `fn post(d: &Map<String, Value>) -> Result<Value, String>` | POST /api/rpc |
+| `fn post(body: &Map<String, Value>) -> Result<Value, String>` | POST /api/rpc |
 
 </details>
 
@@ -246,13 +246,14 @@ wbs-rpc = { path = "../../RPC.WBSps.ca/rust" }
 The example [rust/examples/use_it.rs](rust/examples/use_it.rs):
 
 ```rust
-//! One call through the RPC server, with no Tap and no socket: XML-RPC text in, XML-RPC text out.
+//! One call through the RPC (Remote Procedure Call) server, with no Tap and no socket: XML-RPC (eXtensible Markup
+//! Language RPC) text in, XML-RPC text out.
 
 use serde_json::json;
 use wbs_rpc::{server, xml};
 
 fn main() {
-    // The first param of every call is the client's TransKey. The answer gives it back.
+    // The first parameter of every call is the client's TransKey. The answer gives it back.
     let call = xml::call("GetVersion", &[json!("C0000000001")]);
     let (_type, answer) = server::answer("127.0.0.1", &call);
     let version = xml::parse_response(&answer).unwrap().unwrap();
@@ -281,7 +282,7 @@ npm install && npx vite
 - **As a face**: the XTM mounts this repo as `RPC.WBSps.ca/`. The face imports the parts that it shares (the module shell, the dot screens) from the `src/` of the XTM, so it runs inside the XTM or a page with that folder. The XTM uses it so (`src/app.ts`):
 
   ```ts
-  mountLazy(rpcStageEl, () => import('../RPC.WBSps.ca/web'), (m, el) => new m.RpcView(el).build());
+  mountLazy(rpcStageElement, () => import('../RPC.WBSps.ca/web'), (loaded, element) => new loaded.RpcView(element).build());
   ```
 - **Licence**: Apache 2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)). Keep the notices. Ward-Beck Systems is a trademark; the licence does not cover the name.
 <!-- /made:reuse -->
@@ -391,11 +392,15 @@ Without a Tap: `WBS_RPC_PORT=19016 WBS_RPC_LIVE=0 cargo run -p wbs-rpc --example
 
 ### On the Tap (`localhost:8467`)
 
-    GET  /api/rpc          {port, serving, local_only, control, protocol, procedures, parameters, modules,
-                            requests, faults, clients, calls, events}
+    GET  /api/rpc          {port, serving, port_taken, local_only, control, protocol, procedures, parameters,
+                            modules, requests, faults, clients, calls, events}
     GET  /api/rpc/methods  {methods: [{name, signature, help, path?, module?, verb?}]}
     POST /api/rpc          {"control": bool} | {"drop": client id}
                            | {"call": {"method", "params": [TransKey, …]}} → {result} or {fault: {code, message}}
+
+`control` is `true` on a new install. The captured `GET` example in [API](#api) is older and shows `false`.
+When port 9016 is taken, `port_taken` is `true` and the Tap tries the port again each 30 s.
+A `GET` on `:9016` answers a short text that describes the server.
 
 ## Files
 
@@ -406,6 +411,9 @@ Without a Tap: `WBS_RPC_PORT=19016 WBS_RPC_LIVE=0 cargo run -p wbs-rpc --example
 | `rust/src/methods.rs` | Every procedure: the generic ones and those of each parameter |
 | `rust/src/events.rs` | The clients registered for events, and their calls back |
 | `rust/src/xml.rs` | The XML-RPC codec |
+| `rust/src/plugin.rs` | The Tap plugin: the routes, the device and the CONTROL parameter |
+| `rust/src/tests.rs` | The tests |
+| `rust/build.rs` | Writes the endpoint catalogue |
 | `rust/examples/use_it.rs` | One call with no Tap and no socket |
 | `rust/examples/demo.rs` | The server alone, with one demo module |
 | `web/index.ts`, `web/rpc.ts`, `web/rpc.css` | The faces, their client of the Tap, their styles |
@@ -416,6 +424,20 @@ Without a Tap: `WBS_RPC_PORT=19016 WBS_RPC_LIVE=0 cargo run -p wbs-rpc --example
 * Tap: `modules/RPC.WBSps.ca` (`rust/` is a workspace member; the host plugs it in from its dependencies).
 * XTM: `RPC.WBSps.ca/`. `RpcView` mounts in `src/app.ts` on `#rpcStage`; `web/rpc.css` is imported in
   `css/xtm.css`; the footer key is in the CONTROL drop-up.
+
+## Install and deploy
+
+1. Install the [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap). On Linux, run `bash install.sh` from its download (see its README for the other systems).
+2. The server is built into the Tap. It starts with the Tap on port 9016 (`WBS_RPC_PORT`).
+3. The face is part of the XTM (Ward-Beck XTM console) build. There is no separate install for it.
+4. To deploy a change, push this repository. Then move the submodule pointer in the XTM and the dependency in the Audio Tap, and build them again.
+The Linux install profile `full` opens TCP (Transmission Control Protocol) port 9016 in the firewall.
+
+## MIDI (Musical Instrument Digital Interface) 2.0 profile
+
+See [midi/README.md](midi/README.md) and [midi/profile.json](midi/profile.json). It lists one parameter, `rpc/control`.
+The profile is a draft under the development manufacturer identifier 7D. It is not registered with the MIDI Association.
+The XTM tool `tools/midi2_profiles.py` writes these files. Do not edit them by hand.
 
 ## Licence
 
