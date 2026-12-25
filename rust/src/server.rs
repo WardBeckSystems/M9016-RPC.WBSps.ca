@@ -19,6 +19,7 @@ use std::io::{BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::time::{Duration, Instant};
 use wbs_common::guard::{self, Verdict};
+use wbs_common::limit::{ConnectionLimit, MAXIMUM_CONNECTIONS};
 use wbs_common::request::{self, HeadError};
 
 /// The longest body read, bytes (4 mebibytes).
@@ -117,7 +118,9 @@ fn write(stream: &mut TcpStream, cors: &[(String, String)], status: u16, content
 fn connection(stream: TcpStream) {
     let from = stream.peer_addr().map(|address| address.ip().to_string()).unwrap_or_default();
     let local = stream.local_addr().map(|address| address.ip().to_string()).unwrap_or_default();
+    // a caller that sends nothing, or reads nothing, for this long is closed: it must not hold its place
     let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
     let Ok(mut writer) = stream.try_clone() else { return };
     let mut reader = BufReader::new(stream);
     loop {
@@ -175,9 +178,10 @@ fn connection(stream: TcpStream) {
     }
 }
 
-/// Serve forever on `listener`.
+/// Serve forever on `listener`: a thread a connection, at most MAXIMUM_CONNECTIONS.
 pub fn serve(listener: TcpListener) {
+    let limit = ConnectionLimit::new("RPC", MAXIMUM_CONNECTIONS);
     for stream in listener.incoming().flatten() {
-        std::thread::Builder::new().name("rpc-conn".into()).spawn(move || connection(stream)).ok();
+        limit.spawn("rpc-conn", move || connection(stream));
     }
 }

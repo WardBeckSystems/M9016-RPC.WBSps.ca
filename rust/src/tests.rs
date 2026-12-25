@@ -391,3 +391,18 @@ fn an_unlisted_address_reads_and_does_not_write() {
     wbs_common::guard::set_control_peers(None);
     set_control(false);
 }
+
+#[test]
+fn a_flood_of_connections_gets_no_more_than_the_maximum() {
+    setup();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    std::thread::spawn(move || server::serve(listener));
+    let held: Vec<TcpStream> = (0..wbs_common::limit::MAXIMUM_CONNECTIONS).map(|_| TcpStream::connect(address).unwrap()).collect();
+    let mut over = TcpStream::connect(address).unwrap();
+    over.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    assert!(matches!(over.read(&mut [0u8; 1]), Ok(0)), "the connection over the maximum stayed open");
+    let mut first = &held[0];
+    first.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
+    assert!(first.read(&mut [0u8; 1]).is_err(), "a connection within the maximum was closed");
+}
