@@ -11,6 +11,7 @@
 //! Ward-Beck page or a page of this machine; else 403 with no CORS headers. Every request, with an `Origin` or not, must
 //! name this machine as its `Host` (an address of it, `<hostname>.local`, WBS_ALLOW_HOSTS), so that a page on a
 //! rebound name reads nothing (guard::check_at, Tap #72). The head is at most 64 kibibytes (Tap #76).
+//! Set and Fire: only from a caller that `WBS_CONTROL_PEERS` allows, when it is set (guard::control_write_allowed).
 
 use crate::{methods, xml, Call};
 use serde_json::{json, Value};
@@ -24,12 +25,13 @@ use wbs_common::request::{self, HeadError};
 const LONGEST_BODY: usize = 4 << 20;
 
 /// One body answered: (content type, body). Each call is logged with how long it took.
-pub fn answer(from: &str, body: &str) -> (&'static str, String) {
+pub fn answer(from: &str, authorization: Option<&str>, body: &str) -> (&'static str, String) {
+    let may_write = guard::control_write_allowed(from.parse().ok(), authorization);
     let trimmed = body.trim_start();
     if trimmed.starts_with('{') || trimmed.starts_with('[') {
-        return ("application/json", json_rpc(from, trimmed));
+        return ("application/json", json_rpc(from, may_write, trimmed));
     }
-    let caller = Call { from: from.to_string() };
+    let caller = Call { from: from.to_string(), may_write };
     match xml::parse_call(body) {
         Ok((name, parameters)) => {
             let at = Instant::now();
@@ -50,8 +52,8 @@ pub fn answer(from: &str, body: &str) -> (&'static str, String) {
 
 /// JSON-RPC 2.0: the parameters an array (as XML-RPC's: the TransKey first); a request without an identifier is a
 /// notification.
-fn json_rpc(from: &str, body: &str) -> String {
-    let caller = Call { from: from.to_string() };
+fn json_rpc(from: &str, may_write: bool, body: &str) -> String {
+    let caller = Call { from: from.to_string(), may_write };
     let one = |request: &Value| -> Option<Value> {
         let id = request.get("id").cloned();
         let Some(name) = request["method"].as_str() else {
@@ -151,7 +153,7 @@ fn connection(stream: TcpStream) {
         }
         let ok = match method {
             "POST" => {
-                let (content_type, answered) = answer(&from, &String::from_utf8_lossy(&body));
+                let (content_type, answered) = answer(&from, head.header("authorization"), &String::from_utf8_lossy(&body));
                 if answered.is_empty() { write(&mut writer, &cors, 204, content_type, "", keep) } else { write(&mut writer, &cors, 200, content_type, &answered, keep) }
             }
             "OPTIONS" => write(&mut writer, &cors, 204, "text/plain", "", keep),

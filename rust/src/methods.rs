@@ -211,8 +211,9 @@ fn answer(trans_key: Value, rest: Value) -> Value {
     Value::Object(answer)
 }
 
-/// Set one: CONTROL, then the parameter's own checks (read only, kind, range), through its module's POST.
-fn set(path: &str, value: &Value) -> Result<Value, (i64, String)> {
+/// Set one: the caller's address, CONTROL, then the parameter's own checks (read only, kind, range), through its module's POST.
+fn set(caller: &Call, path: &str, value: &Value) -> Result<Value, (i64, String)> {
+    may_write(caller)?;
     if !crate::control() {
         return Err((fault::CONTROL_OFF, "CONTROL is off: RPC is read only".into()));
     }
@@ -227,7 +228,8 @@ fn set(path: &str, value: &Value) -> Result<Value, (i64, String)> {
     Ok(params::value(path))
 }
 
-fn fire(path: &str) -> Result<(), (i64, String)> {
+fn fire(caller: &Call, path: &str) -> Result<(), (i64, String)> {
+    may_write(caller)?;
     if !crate::control() {
         return Err((fault::CONTROL_OFF, "CONTROL is off: RPC is read only".into()));
     }
@@ -239,6 +241,11 @@ fn fire(path: &str) -> Result<(), (i64, String)> {
         return Err((fault::READ_ONLY, format!("{path} has nothing to fire")));
     }
     params::set(path, &Value::Null).map(|_| ()).map_err(|message| (fault::SET_FAILED, message))
+}
+
+/// Refuses a write from a caller that `WBS_CONTROL_PEERS` does not allow. Why: each Set and Fire asks before it acts.
+fn may_write(caller: &Call) -> Result<(), (i64, String)> {
+    caller.may_write.then_some(()).ok_or_else(|| (fault::CONTROL_OFF, wbs_common::guard::CONTROL_PEER_REFUSAL.to_string()))
 }
 
 /// One call, answered.
@@ -345,7 +352,7 @@ pub fn dispatch(caller: &Call, name: &str, parameters: &[Value]) -> Outcome {
         "SetValue" => {
             let key = key?;
             let path = text(parameters, 1, "a parameter's path")?;
-            let now = set(path, argument(parameters, 2, "the value")?)?;
+            let now = set(caller, path, argument(parameters, 2, "the value")?)?;
             Ok(answer(key, json!({"Path": path, "Value": now})))
         }
         "SetValues" => {
@@ -354,7 +361,7 @@ pub fn dispatch(caller: &Call, name: &str, parameters: &[Value]) -> Outcome {
             let mut values = Map::new();
             let mut errors = Map::new();
             for (path, value) in wanted {
-                match set(path, value) {
+                match set(caller, path, value) {
                     Ok(now) => {
                         values.insert(path.clone(), now);
                     }
@@ -369,7 +376,7 @@ pub fn dispatch(caller: &Call, name: &str, parameters: &[Value]) -> Outcome {
         "Fire" => {
             let key = key?;
             let path = text(parameters, 1, "an action's path")?;
-            fire(path)?;
+            fire(caller, path)?;
             Ok(answer(key, json!({"Path": path})))
         }
         "RegisterForAllEvents" | "RegisterForEvents" | "UnregisterForAllEvents" => {
@@ -408,11 +415,11 @@ pub fn dispatch(caller: &Call, name: &str, parameters: &[Value]) -> Outcome {
                     Ok(answer(key, json!({"Value": found.value, "Rev": found.rev})))
                 }
                 "Set" => {
-                    let now = set(&path, argument(parameters, 1, "the value")?)?;
+                    let now = set(caller, &path, argument(parameters, 1, "the value")?)?;
                     Ok(answer(key, json!({"Value": now})))
                 }
                 _ => {
-                    fire(&path)?;
+                    fire(caller, &path)?;
                     Ok(answer(key, json!({"Fired": true})))
                 }
             }

@@ -8,7 +8,7 @@ use wbs_rpc::{server, xml};
 fn main() {
     // The first parameter of every call is the client's TransKey. The answer gives it back.
     let call = xml::call("GetVersion", &[json!("C0000000001")]);
-    let (_type, answer) = server::answer("127.0.0.1", &call);
+    let (_type, answer) = server::answer("127.0.0.1", None, &call);
     let version = xml::parse_response(&answer).unwrap().unwrap();
     assert_eq!(version["TransKey"], "C0000000001");
     println!("{version}");

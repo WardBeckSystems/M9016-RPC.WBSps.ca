@@ -63,7 +63,7 @@ fn setup() {
 }
 
 fn call(name: &str, parameters: &[Value]) -> methods::Outcome {
-    methods::dispatch(&Call { from: "127.0.0.1".into() }, name, parameters)
+    methods::dispatch(&Call { from: "127.0.0.1".into(), may_write: true }, name, parameters)
 }
 
 #[test]
@@ -131,14 +131,14 @@ fn sets_only_under_control_and_through_the_module() {
 #[test]
 fn xml_rpc_and_json_rpc_on_the_wire() {
     setup();
-    let (content_type, written) = server::answer("10.0.0.9", &xml::call("GetRpctestTemp", &[json!("T1")]));
+    let (content_type, written) = server::answer("10.0.0.9", None, &xml::call("GetRpctestTemp", &[json!("T1")]));
     assert_eq!(content_type, "text/xml");
     assert_eq!(xml::parse_response(&written).unwrap().unwrap()["Value"], json!(41.5));
-    let (_, written) = server::answer("10.0.0.9", "<methodCall><methodName>GetValue</methodName><params><param><value>T</value></param></params></methodCall>");
+    let (_, written) = server::answer("10.0.0.9", None, "<methodCall><methodName>GetValue</methodName><params><param><value>T</value></param></params></methodCall>");
     assert_eq!(xml::parse_response(&written).unwrap().unwrap_err().0, methods::fault::BAD_PARAMETERS);
-    let (_, written) = server::answer("10.0.0.9", "<oops>");
+    let (_, written) = server::answer("10.0.0.9", None, "<oops>");
     assert_eq!(xml::parse_response(&written).unwrap().unwrap_err().0, methods::fault::PARSE);
-    let (content_type, written) = server::answer("10.0.0.9", r#"[{"jsonrpc":"2.0","id":1,"method":"GetRpctestTemp","params":["J1"]},{"jsonrpc":"2.0","method":"GetAlive","params":["N"]},{"jsonrpc":"2.0","id":2,"method":"Nope","params":["J2"]}]"#);
+    let (content_type, written) = server::answer("10.0.0.9", None, r#"[{"jsonrpc":"2.0","id":1,"method":"GetRpctestTemp","params":["J1"]},{"jsonrpc":"2.0","method":"GetAlive","params":["N"]},{"jsonrpc":"2.0","id":2,"method":"Nope","params":["J2"]}]"#);
     assert_eq!(content_type, "application/json");
     let answers: Value = serde_json::from_str(&written).unwrap();
     assert_eq!(answers.as_array().unwrap().len(), 2, "the notification has no answer");
@@ -215,9 +215,9 @@ fn a_client_registers_only_itself() {
     setup();
     let _turn = lock(&TURNS);
     let register = |from: &str, host: &str| {
-        let outcome = methods::dispatch(&Call { from: from.into() }, "RegisterForAllEvents", &[json!("H"), json!(9), json!("/own"), json!(host)]);
+        let outcome = methods::dispatch(&Call { from: from.into(), may_write: true }, "RegisterForAllEvents", &[json!("H"), json!(9), json!("/own"), json!(host)]);
         if outcome.is_ok() {
-            methods::dispatch(&Call { from: from.into() }, "UnregisterForAllEvents", &[json!("H"), json!(9), json!("/own"), json!(host)]).unwrap();
+            methods::dispatch(&Call { from: from.into(), may_write: true }, "UnregisterForAllEvents", &[json!("H"), json!(9), json!("/own"), json!(host)]).unwrap();
         }
         outcome.map(|_| ()).map_err(|fault| fault.0)
     };
@@ -362,4 +362,32 @@ fn a_taken_port_serves_when_freed() {
     }
     assert_eq!(binding.served(), Some((port, true)));
     assert!(http(port, "Host: 127.0.0.1\r\n").starts_with("http/1.1 200"));
+}
+
+/// With WBS_CONTROL_PEERS set, a Set or a Fire from an address that is not listed is refused, on each way to write; a
+/// read still answers (issue: LAN (local area network) control had no authentication).
+#[test]
+fn an_unlisted_address_reads_and_does_not_write() {
+    setup();
+    let _turn = lock(&TURNS);
+    set_control(true);
+    wbs_common::guard::set_control_peers(Some("192.0.2.10"));
+    let call = |from: &str, body: String| server::answer(from, None, &body).1;
+    for body in [
+        r#"{"jsonrpc":"2.0","id":1,"method":"SetRpctestLevel","params":["T",-9]}"#,
+        r#"{"jsonrpc":"2.0","id":1,"method":"SetValue","params":["T","rpctest/level",-9]}"#,
+        r#"{"jsonrpc":"2.0","id":1,"method":"SetValues","params":["T",{"rpctest/level":-9}]}"#,
+        r#"{"jsonrpc":"2.0","id":1,"method":"Fire","params":["T","rpctest/reset"]}"#,
+    ] {
+        let refused = call("192.0.2.99", body.to_string());
+        assert!(refused.contains("WBS_CONTROL_PEERS"), "{body}: {refused}");
+        for allowed_address in ["192.0.2.10", "127.0.0.1"] {
+            let answered = call(allowed_address, body.to_string());
+            assert!(!answered.contains("WBS_CONTROL_PEERS"), "{allowed_address} {body}: {answered}");
+        }
+    }
+    let read = call("192.0.2.99", r#"{"jsonrpc":"2.0","id":1,"method":"GetRpctestTemp","params":["T"]}"#.to_string());
+    assert!(read.contains("\"Value\""), "{read}");
+    wbs_common::guard::set_control_peers(None);
+    set_control(false);
 }

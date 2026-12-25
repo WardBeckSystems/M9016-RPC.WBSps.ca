@@ -46,6 +46,8 @@ pub(crate) fn lock<Guarded>(mutex: &Mutex<Guarded>) -> MutexGuard<'_, Guarded> {
 pub struct Call {
     /// The caller's IP address, or "XTM".
     pub from: String,
+    /// The caller may write (wbs_common::guard::control_write_allowed; always for the XTM's own calls).
+    pub may_write: bool,
 }
 
 /// The port that the server listens on: WBS_RPC_PORT, else 9016.
@@ -221,7 +223,7 @@ pub fn post(body: &Map<String, Value>) -> Result<Value, String> {
         let name = call["method"].as_str().ok_or("call.method: a procedure's name")?;
         let parameters = call["params"].as_array().cloned().unwrap_or_default();
         let at = std::time::Instant::now();
-        let outcome = methods::dispatch(&Call { from: "XTM".into() }, name, &parameters);
+        let outcome = methods::dispatch(&Call { from: "XTM".into(), may_write: true }, name, &parameters);
         log_call("XTM", "xtm", name, parameters.first().unwrap_or(&Value::Null), &outcome, at.elapsed());
         return Ok(match outcome {
             Ok(result) => json!({"result": result}),
