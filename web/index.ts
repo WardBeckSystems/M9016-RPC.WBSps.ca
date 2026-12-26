@@ -20,10 +20,8 @@ import { dotName, setDotAlarm, clearDotAlarm } from '../../src/views/xtm/lib/dot
 import { openDotMenu, dotMenuOpenFrom, closeDotMenu } from '../../src/views/xtm/lib/dot-select';
 import { openDotKeyboard } from '../../src/views/xtm/lib/dot-keyboard';
 import { rpc, type RpcParameter } from './rpc';
+import { escapeMarkup } from '../../src/core/escape-markup';
 
-/** Escapes text for HTML (HyperText Markup Language). */
-const escapeHtml = (value: unknown): string =>
-  String(value ?? '').replace(/[&<>"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[character]!));
 /** The model number on every module of this bucket: the port that the server listens on. */
 const MODEL = 'M9016';
 const MODULE_ROWS = 16;
@@ -126,7 +124,7 @@ export class RpcView {
       const module = rpc.modules[this.moduleTop + row];
       if (!module) return `<div class="rpc-row rpc-empty">${dotName(' ', 10)}</div>`;
       const on = module === rpc.module;
-      return `<div class="rpc-row" role="button" tabindex="0" data-rpc-mod="${escapeHtml(module)}" title="${escapeHtml(said(module))}">${dotName(said(module), 10, '', on ? 'green' : 'red')}</div>`;
+      return `<div class="rpc-row" role="button" tabindex="0" data-rpc-mod="${escapeMarkup(module)}" title="${escapeMarkup(said(module))}">${dotName(said(module), 10, '', on ? 'green' : 'red')}</div>`;
     }).join('');
     this.put('modules', `<div class="wbs-mod-grp rpc-list-grp${idle}" data-title="IS-12 DEVICES"><div class="rpc-list" data-rpc-scroll="mod">${moduleRows}</div></div>
       ${this.upDown('mod', this.moduleTop, rpc.modules.length, MODULE_ROWS, idle)}`);
@@ -138,9 +136,9 @@ export class RpcView {
       if (!parameter) return `<div class="rpc-row rpc-empty">${dotName(' ', 20)}</div>`;
       const on = parameter.path === this.path;
       const lit = on || parameter.value === true;
-      return `<div class="rpc-row" role="button" tabindex="0" data-rpc-obj="${escapeHtml(parameter.path)}" title="${escapeHtml(`${parameter.label}: ${parameter.path}`)}">${dotName(`${short(parameter).slice(0, 13).padEnd(13)}${shown(parameter.value, parameter, 6).padStart(7)}`, 20, '', lit ? 'green' : 'red')}</div>`;
+      return `<div class="rpc-row" role="button" tabindex="0" data-rpc-obj="${escapeMarkup(parameter.path)}" title="${escapeMarkup(`${parameter.label}: ${parameter.path}`)}">${dotName(`${short(parameter).slice(0, 13).padEnd(13)}${shown(parameter.value, parameter, 6).padStart(7)}`, 20, '', lit ? 'green' : 'red')}</div>`;
     }).join('');
-    this.put('objects', `<div class="wbs-mod-grp rpc-list-grp${idle}" data-title="${escapeHtml(said(rpc.module || 'PARAMETERS'))}"><div class="rpc-list" data-rpc-scroll="obj">${objectRows}</div></div>
+    this.put('objects', `<div class="wbs-mod-grp rpc-list-grp${idle}" data-title="${escapeMarkup(said(rpc.module || 'PARAMETERS'))}"><div class="rpc-list" data-rpc-scroll="obj">${objectRows}</div></div>
       ${this.upDown('obj', this.objectTop, rpc.parameters.length, OBJECT_ROWS, idle)}`);
 
     // GET · SET
@@ -152,7 +150,7 @@ export class RpcView {
     // CLIENTS
     const clients = status?.clients ?? [];
     const rows = clients.length
-      ? clients.slice(0, CLIENT_ROWS).map((client) => `<div class="rpc-row" role="button" tabindex="0" data-rpc-client="${client.id}" title="${escapeHtml(`${client.url}: ${client.sent} sent${client.filter ? `, only ${client.filter.join(' ')}` : ''}${client.error ? `, ${client.error}` : ''}. Click to drop it`)}">
+      ? clients.slice(0, CLIENT_ROWS).map((client) => `<div class="rpc-row" role="button" tabindex="0" data-rpc-client="${client.id}" title="${escapeMarkup(`${client.url}: ${client.sent} sent${client.filter ? `, only ${client.filter.join(' ')}` : ''}${client.error ? `, ${client.error}` : ''}. Click to drop it`)}">
           ${dotName(`${client.host}`.slice(0, 10), 10, '', client.fails ? 'yellow' : 'green')}${dotName(`:${client.port} ${client.sent}`.slice(0, 10), 10, '', 'red')}</div>`).join('')
       : dotName('NO CLIENTS', 10, '', 'red');
     this.put('clients', `<div class="wbs-mod-grp rpc-list-grp${idle}" data-title="EVENTS TO"><div class="rpc-list">${rows}</div></div>`);
@@ -161,7 +159,7 @@ export class RpcView {
     const calls = (status?.calls ?? []).slice(0, CALL_ROWS).map((call) => {
       const who = call.from === 'XTM' ? 'XTM' : call.from.split('.').pop() ?? '';
       const tail = call.ok ? `${call.ms < 10 ? call.ms.toFixed(1) : Math.round(call.ms)}MS` : `F${call.fault?.code ?? ''}`;
-      return `<div class="rpc-row" title="${escapeHtml(`${call.method} from ${call.from} (${call.via}) ${ago(call.t)} ago, TransKey ${call.tk ?? ''}${call.fault ? `: ${call.fault.message}` : ''}`)}">${dotName(`${call.method.slice(0, 12).padEnd(12)}${who.slice(0, 3).padStart(4)}${tail.padStart(5)}`.slice(0, 21), 21, '', call.ok ? 'green' : 'yellow')}</div>`;
+      return `<div class="rpc-row" title="${escapeMarkup(`${call.method} from ${call.from} (${call.via}) ${ago(call.t)} ago, TransKey ${call.tk ?? ''}${call.fault ? `: ${call.fault.message}` : ''}`)}">${dotName(`${call.method.slice(0, 12).padEnd(12)}${who.slice(0, 3).padStart(4)}${tail.padStart(5)}`.slice(0, 21), 21, '', call.ok ? 'green' : 'yellow')}</div>`;
     }).join('') || dotName('NO CALLS YET', 21, '', 'red');
     this.put('calls', `<div class="wbs-mod-grp rpc-list-grp${idle}" data-title="LAST CALLS"><div class="rpc-list">${calls}</div></div>`);
   }
@@ -183,23 +181,23 @@ export class RpcView {
     const off = control ? '' : ' disabled';
     const why = control ? '' : ' (CONTROL is off: read only)';
     if (procedures.fire) {
-      set = `<div class="wbs-keys" style="--wbs-keys:1"><button type="button" class="wbs-key" data-rpc-set="fire"${off} title="${escapeHtml(`${procedures.fire}${why}`)}">FIRE</button></div>`;
+      set = `<div class="wbs-keys" style="--wbs-keys:1"><button type="button" class="wbs-key" data-rpc-set="fire"${off} title="${escapeMarkup(`${procedures.fire}${why}`)}">FIRE</button></div>`;
     } else if (procedures.set && parameter.kind === 'bool') {
       set = `<div class="wbs-keys" style="--wbs-keys:2">
-        <button type="button" class="wbs-key${parameter.value === true ? ' active' : ''}" data-rpc-set="on"${off} title="${escapeHtml(`${procedures.set} true${why}`)}">ON</button>
-        <button type="button" class="wbs-key${parameter.value === false ? ' active' : ''}" data-rpc-set="off"${off} title="${escapeHtml(`${procedures.set} false${why}`)}">OFF</button></div>`;
+        <button type="button" class="wbs-key${parameter.value === true ? ' active' : ''}" data-rpc-set="on"${off} title="${escapeMarkup(`${procedures.set} true${why}`)}">ON</button>
+        <button type="button" class="wbs-key${parameter.value === false ? ' active' : ''}" data-rpc-set="off"${off} title="${escapeMarkup(`${procedures.set} false${why}`)}">OFF</button></div>`;
     } else if (procedures.set && parameter.kind === 'enum') {
       const options = parameter.options ?? [];
       set = options.length <= 4
-        ? `<div class="wbs-keys" style="--wbs-keys:${Math.max(1, options.length)}">${options.map((option) => `<button type="button" class="wbs-key${parameter.value === option ? ' active' : ''}" data-rpc-set="opt" data-v="${escapeHtml(option)}"${off} title="${escapeHtml(`${procedures.set} ${option}${why}`)}">${escapeHtml(option.toUpperCase().slice(0, 6))}</button>`).join('')}</div>`
-        : `<div class="wbs-keys" style="--wbs-keys:1"><button type="button" class="wbs-key" data-rpc-set="menu"${off} title="${escapeHtml(`${procedures.set}: one of ${options.join(', ')}${why}`)}">PICK</button></div>`;
+        ? `<div class="wbs-keys" style="--wbs-keys:${Math.max(1, options.length)}">${options.map((option) => `<button type="button" class="wbs-key${parameter.value === option ? ' active' : ''}" data-rpc-set="opt" data-v="${escapeMarkup(option)}"${off} title="${escapeMarkup(`${procedures.set} ${option}${why}`)}">${escapeMarkup(option.toUpperCase().slice(0, 6))}</button>`).join('')}</div>`
+        : `<div class="wbs-keys" style="--wbs-keys:1"><button type="button" class="wbs-key" data-rpc-set="menu"${off} title="${escapeMarkup(`${procedures.set}: one of ${options.join(', ')}${why}`)}">PICK</button></div>`;
     } else if (procedures.set && parameter.kind === 'number') {
       set = `<div class="wbs-keys" style="--wbs-keys:3">
-        <button type="button" class="wbs-key" data-rpc-set="dn"${off} title="${escapeHtml(`${procedures.set} a step (${parameter.step}) down${why}`)}">−</button>
-        <button type="button" class="wbs-key" data-rpc-set="type"${off} title="${escapeHtml(`${procedures.set}: type a value, ${range}${why}`)}">SET</button>
-        <button type="button" class="wbs-key" data-rpc-set="up"${off} title="${escapeHtml(`${procedures.set} a step (${parameter.step}) up${why}`)}">+</button></div>`;
+        <button type="button" class="wbs-key" data-rpc-set="dn"${off} title="${escapeMarkup(`${procedures.set} a step (${parameter.step}) down${why}`)}">−</button>
+        <button type="button" class="wbs-key" data-rpc-set="type"${off} title="${escapeMarkup(`${procedures.set}: type a value, ${range}${why}`)}">SET</button>
+        <button type="button" class="wbs-key" data-rpc-set="up"${off} title="${escapeMarkup(`${procedures.set} a step (${parameter.step}) up${why}`)}">+</button></div>`;
     } else if (procedures.set) {
-      set = `<div class="wbs-keys" style="--wbs-keys:1"><button type="button" class="wbs-key" data-rpc-set="type"${off} title="${escapeHtml(`${procedures.set}: type it${why}`)}">SET</button></div>`;
+      set = `<div class="wbs-keys" style="--wbs-keys:1"><button type="button" class="wbs-key" data-rpc-set="type"${off} title="${escapeMarkup(`${procedures.set}: type it${why}`)}">SET</button></div>`;
     }
     const answer = rpc.answer;
     const result = answer && !answer.fault ? answer.result ?? {} : null;
@@ -208,7 +206,7 @@ export class RpcView {
       <div class="wbs-mod-grp${idle}" data-title="OBJECT">${dotName(short(parameter), 20, '', 'green')}${dotName(parameter.path.toUpperCase(), 20)}${dotName(range.toUpperCase(), 20)}</div>
       <div class="wbs-mod-grp${idle}" data-title="VALUE">${dotName(shown(parameter.value, parameter, 10), 10, 'rpc-big', parameter.value === true ? 'green' : 'red')}</div>
       <div class="wbs-mod-grp${idle}" data-title="GET">${dotName(procedures.get ?? 'NO GET', 20, '', procedures.get ? 'green' : 'red')}
-        <div class="wbs-keys" style="--wbs-keys:1"><button type="button" class="wbs-key" data-rpc-get${procedures.get ? '' : ' disabled'} title="${escapeHtml(procedures.get ? `${procedures.get}(TransKey)` : 'not read')}">GET</button></div></div>
+        <div class="wbs-keys" style="--wbs-keys:1"><button type="button" class="wbs-key" data-rpc-get${procedures.get ? '' : ' disabled'} title="${escapeMarkup(procedures.get ? `${procedures.get}(TransKey)` : 'not read')}">GET</button></div></div>
       <div class="wbs-mod-grp${idle}" data-title="${procedures.fire ? 'FIRE' : 'SET'}">${dotName(procedures.fire ?? procedures.set ?? 'READ ONLY', 20, '', 'yellow')}${set}</div>
       <div class="wbs-mod-grp${idle}" data-title="ANSWER">${dotName(answer ? answer.transKey : 'TRANSKEY', 20, '', 'red')}${dotName(answer ? answer.method : '', 20, '', 'red')}<div data-rpc-answer>${dotName(shownResult, 20, '', 'green')}</div></div>`;
   }
