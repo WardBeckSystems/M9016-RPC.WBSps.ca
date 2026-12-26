@@ -12,7 +12,7 @@
 <!-- /made:top -->
 
 Remote procedure calls for every NMOS IS-12 parameter of the Ward-Beck Audio Tap: the classic gets and sets, over
-XML-RPC and JSON-RPC 2.0. In the XTM: CONTROL → RPC. The number is the
+XML-RPC and JSON-RPC 2.0. In the XTM: NMOS → RPC. The number is the
 port that the server listens on. The shape follows a Riedel RRCS server (as
 [jlommori/riedel_rrcs](https://github.com/jlommori/riedel_rrcs) drives one): every call's first param is a TransKey,
 echoed back first; clients register their own XML-RPC server for events and are called back.
@@ -91,7 +91,7 @@ Open the XTM at [#rpc](https://xtm.wbsps.ca/#rpc). The [Ward-Beck Audio Tap](htt
 
 ## Controls
 
-Six modules make the bucket (web/, CONTROL → RPC). Each one shows M9016; the name at its foot tells them apart.
+Six modules make the bucket (web/, NMOS → RPC). Each one shows M9016; the name at its foot tells them apart.
 
 | Module | What |
 |---|---|
@@ -425,7 +425,7 @@ A `GET` on `:9016` answers a short text that describes the server.
 
 * Tap: `modules/RPC.WBSps.ca` (`rust/` is a workspace member; the host plugs it in from its dependencies).
 * XTM: `RPC.WBSps.ca/`. `RpcView` mounts in `src/app.ts` on `#rpcStage`; `web/rpc.css` is imported in
-  `css/xtm.css`; the footer key is in the CONTROL drop-up.
+  `css/xtm.css`; the footer key is in the NMOS drop-up.
 
 ## Install and deploy
 

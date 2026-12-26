@@ -1,6 +1,6 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
 /**
- * M9016, the RPC (Remote Procedure Call) bucket (CONTROL → RPC; user, 2026-12-12: "a control rack created called RPC:
+ * M9016, the RPC (Remote Procedure Call) bucket (NMOS (Networked Media Open Specifications) → RPC; user, 2026-12-12: "a control rack created called RPC:
  * the remote procedure calls for all of the IS-12 parameters … the classic gets and sets"). The Tap serves them (this
  * repository's rust/: XML-RPC (eXtensible Markup Language RPC) and JSON-RPC (JavaScript Object Notation RPC) 2.0 on
  * :9016, every call's first parameter a TransKey, as Riedel's RRCS (Riedel Router Control Service)); this rack is the
