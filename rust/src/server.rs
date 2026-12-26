@@ -15,12 +15,13 @@
 
 use crate::{methods, xml, Call};
 use serde_json::{json, Value};
-use std::io::{BufReader, Read, Write};
+use std::io::{BufReader, Read};
 use std::net::{TcpListener, TcpStream};
 use std::time::{Duration, Instant};
 use wbs_common::guard::{self, Verdict};
 use wbs_common::limit::{ConnectionLimit, MAXIMUM_CONNECTIONS};
 use wbs_common::request::{self, HeadError};
+use wbs_common::response::Response;
 
 /// The longest body read, bytes (4 mebibytes).
 const LONGEST_BODY: usize = 4 << 20;
@@ -85,18 +86,6 @@ fn json_rpc(from: &str, may_write: bool, body: &str) -> String {
     }
 }
 
-fn reason(status: u16) -> &'static str {
-    match status {
-        200 => "OK",
-        204 => "No Content",
-        400 => "Bad Request",
-        403 => "Forbidden",
-        405 => "Method Not Allowed",
-        413 => "Payload Too Large",
-        _ => "Error",
-    }
-}
-
 /// The guard's answer for one request. `local` is the address the caller reached: one of this machine's, so a Ward-Beck
 /// page, or a program, may name it. The Host is checked with or without an Origin (Tap #72).
 fn verdict(method: &str, origin: Option<&str>, host: Option<&str>, local: &str) -> Verdict {
@@ -104,15 +93,13 @@ fn verdict(method: &str, origin: Option<&str>, host: Option<&str>, local: &str) 
 }
 
 fn write(stream: &mut TcpStream, cors: &[(String, String)], status: u16, content_type: &str, body: &str, keep: bool) -> bool {
-    let cors: String = cors.iter().map(|(name, value)| format!("{name}: {value}\r\n")).collect();
-    let head = format!(
-        "HTTP/1.1 {status} {}\r\n{cors}Content-Type: {content_type}; charset=utf-8\r\nContent-Length: {}\r\nServer: WBS-RPC/{}\r\nConnection: {}\r\n\r\n",
-        reason(status),
-        body.len(),
-        env!("CARGO_PKG_VERSION"),
-        if keep { "keep-alive" } else { "close" }
-    );
-    stream.write_all(head.as_bytes()).and_then(|_| stream.write_all(body.as_bytes())).and_then(|_| stream.flush()).is_ok()
+    Response::new(status)
+        .headers(cors)
+        .header("Content-Type", format_args!("{content_type}; charset=utf-8"))
+        .header("Content-Length", body.len())
+        .header("Server", concat!("WBS-RPC/", env!("CARGO_PKG_VERSION")))
+        .header("Connection", if keep { "keep-alive" } else { "close" })
+        .send(stream, body.as_bytes())
 }
 
 fn connection(stream: TcpStream) {
@@ -180,8 +167,5 @@ fn connection(stream: TcpStream) {
 
 /// Serve forever on `listener`: a thread a connection, at most MAXIMUM_CONNECTIONS.
 pub fn serve(listener: TcpListener) {
-    let limit = ConnectionLimit::new("RPC", MAXIMUM_CONNECTIONS);
-    for stream in listener.incoming().flatten() {
-        limit.spawn("rpc-conn", move || connection(stream));
-    }
+    ConnectionLimit::new("RPC", MAXIMUM_CONNECTIONS).serve(listener, "rpc-conn", connection);
 }
