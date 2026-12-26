@@ -28,3 +28,11 @@ XTM headless on NMOS → RPC, and `GET /api/rpc` when the Tap answers.
 5. Events: run a small XML-RPC server (`python3 -m xmlrpc.server` style) on port 3000, call
    `RegisterForAllEvents("C1", 3000, "/")`, then move a fader. The server gets `ParameterChange`, CLIENTS lists it,
    and clicking it lets you drop it.
+
+## Test this repository alone
+
+A clone of this repository is enough: the shared crates come from git.
+
+```sh
+cargo test --locked --manifest-path rust/Cargo.toml
+```
