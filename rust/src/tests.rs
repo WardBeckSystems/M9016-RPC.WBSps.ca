@@ -406,3 +406,66 @@ fn a_flood_of_connections_gets_no_more_than_the_maximum() {
     first.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
     assert!(first.read(&mut [0u8; 1]).is_err(), "a connection within the maximum was closed");
 }
+
+/// What a call reaches, in one line: the members of the answer (their values change from run to run), or the fault.
+fn reached(name: &str, parameters: &[Value]) -> String {
+    let outcome = match call(name, parameters) {
+        Ok(Value::Object(members)) => format!("answer {{{}}}", members.keys().cloned().collect::<Vec<_>>().join(", ")),
+        Ok(Value::Array(items)) if name == "system.listMethods" => format!("array, first {}", items[0]),
+        Ok(other) => format!("answer {other}"),
+        Err((code, message)) => format!("fault {code}: {message}"),
+    };
+    format!("{name} {} -> {outcome}", Value::Array(parameters.to_vec()))
+}
+
+/// Every procedure and the action it reaches, against routes.txt (XTM (Ward-Beck XTM console) issue 302): each one
+/// with no parameters, with a TransKey alone and with all it takes. CONTROL is off, so each Set and Fire stops at
+/// CONTROL. A meant change: `WBS_GOLDEN_BLESS=1 cargo test every_procedure_reaches_its_action`, then commit the file.
+#[test]
+fn every_procedure_reaches_its_action() {
+    setup();
+    let _turn = lock(&TURNS);
+    set_control(false);
+    let full: &[(&str, Value)] = &[
+        ("GetAlive", json!(["K"])),
+        ("GetVersion", json!(["K"])),
+        ("GetState", json!(["K"])),
+        ("IsControlOn", json!(["K"])),
+        ("GetModules", json!(["K"])),
+        ("GetObjectList", json!(["K", "rpctest"])),
+        ("GetObjectProperty", json!(["K", "rpctest/on"])),
+        ("GetValue", json!(["K", "rpctest/temp"])),
+        ("GetValues", json!(["K", ["rpctest/temp"]])),
+        ("GetChanges", json!(["K", 0])),
+        ("SetValue", json!(["K", "rpctest/level", 1])),
+        ("SetValues", json!(["K", {"rpctest/on": true}])),
+        ("Fire", json!(["K", "rpctest/reset"])),
+        ("RegisterForAllEvents", json!(["K", 9, "/routes"])),
+        ("RegisterForEvents", json!(["K", 9, "/routes", ["rpctest/"]])),
+        ("UnregisterForAllEvents", json!(["K", 9, "/routes"])),
+        ("system.listMethods", json!([])),
+        ("system.methodHelp", json!(["GetAlive"])),
+        ("system.methodSignature", json!(["GetAlive"])),
+        ("system.multicall", json!([[{"methodName": "GetAlive", "params": ["a"]}, {"methodName": "system.multicall", "params": []}]])),
+        ("GetRpctestLevel", json!(["K"])),
+        ("SetRpctestLevel", json!(["K", 1])),
+        ("FireRpctestReset", json!(["K"])),
+        ("SetRpctestTemp", json!(["K", 1])),
+        ("NoSuchThing", json!(["K"])),
+    ];
+    for (name, ..) in methods::GENERIC {
+        assert!(full.iter().any(|(listed, _)| listed == name), "{name} is not in the list of this test");
+    }
+    let mut lines = Vec::new();
+    for (name, parameters) in full {
+        lines.push(reached(name, &[]));
+        lines.push(reached(name, &[json!("K")]));
+        lines.push(reached(name, parameters.as_array().unwrap()));
+    }
+    let got = lines.join("\n") + "\n";
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/routes.txt");
+    if std::env::var_os("WBS_GOLDEN_BLESS").is_some() {
+        std::fs::write(&path, &got).unwrap();
+    }
+    assert_eq!(got, std::fs::read_to_string(&path).expect("src/routes.txt"));
+}
