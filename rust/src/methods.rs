@@ -248,181 +248,250 @@ fn may_write(caller: &Call) -> Result<(), (i64, String)> {
     caller.may_write.then_some(()).ok_or_else(|| (fault::CONTROL_OFF, wbs_common::guard::CONTROL_PEER_REFUSAL.to_string()))
 }
 
-/// One call, answered.
+/// A fault as (code, message).
+type Fault = (i64, String);
+
+/// A procedure that answers without a TransKey: the caller, the name it was called by, the parameters.
+type SystemProcedure = fn(&Call, &str, &[Value]) -> Outcome;
+
+/// A generic procedure: the caller, the TransKey, the parameters. It gives the members of the answer; `dispatch` puts the
+/// TransKey in front of them.
+type KeyedProcedure = fn(&Call, &Value, &[Value]) -> Result<Value, Fault>;
+
+/// The system.* procedures (XML-RPC introspection), by name.
+const SYSTEM_PROCEDURES: &[(&str, SystemProcedure)] = &[
+    ("system.listMethods", list_methods),
+    ("system.methodHelp", describe_method),
+    ("system.methodSignature", describe_method),
+    ("system.multicall", multicall),
+];
+
+/// The generic procedures that take a TransKey, by name. With `SYSTEM_PROCEDURES` these are the names of `GENERIC`.
+const KEYED_PROCEDURES: &[(&str, KeyedProcedure)] = &[
+    ("GetAlive", |_, _, _| Ok(json!({"Alive": true}))),
+    ("GetVersion", |_, _, _| Ok(json!({"Version": env!("CARGO_PKG_VERSION"), "Protocol": crate::PROTOCOL}))),
+    ("IsControlOn", |_, _, _| Ok(json!({"Control": crate::control()}))),
+    ("GetState", get_state),
+    ("GetModules", get_modules),
+    ("GetObjectList", get_object_list),
+    ("GetObjectProperty", get_object_property),
+    ("GetValue", get_value),
+    ("GetValues", get_values),
+    ("GetChanges", get_changes),
+    ("SetValue", set_value),
+    ("SetValues", set_values),
+    ("Fire", fire_action),
+    ("RegisterForAllEvents", register_for_all_events),
+    ("RegisterForEvents", register_for_events),
+    ("UnregisterForAllEvents", unregister_for_all_events),
+];
+
+/// One call, answered. A name in neither table is a parameter's own procedure.
 pub fn dispatch(caller: &Call, name: &str, parameters: &[Value]) -> Outcome {
-    match name {
-        "system.listMethods" => return Ok(json!(list().iter().map(|procedure| procedure["name"].clone()).collect::<Vec<_>>())),
-        "system.methodHelp" | "system.methodSignature" => {
-            let wanted = parameters.first().and_then(Value::as_str).ok_or_else(|| bad("param 1 is a procedure's name"))?;
-            let procedure = list().into_iter().find(|procedure| procedure["name"] == wanted).ok_or_else(|| (fault::NO_METHOD, format!("no procedure {wanted}")))?;
-            return Ok(if name == "system.methodHelp" {
-                procedure["help"].clone()
-            } else {
-                json!([procedure["signature"].as_str().unwrap_or("").split(' ').collect::<Vec<_>>()])
-            });
-        }
-        "system.multicall" => {
-            let calls = parameters.first().and_then(Value::as_array).ok_or_else(|| bad("param 1 is an array of {methodName, params}"))?;
-            let results = calls
-                .iter()
-                .map(|one| {
-                    let method = one["methodName"].as_str().unwrap_or("");
-                    let arguments = one["params"].as_array().cloned().unwrap_or_default();
-                    if method == "system.multicall" {
-                        return json!({"faultCode": fault::BAD_PARAMETERS, "faultString": "system.multicall inside system.multicall"});
-                    }
-                    match dispatch(caller, method, &arguments) {
-                        Ok(result) => json!([result]),
-                        Err((code, message)) => json!({"faultCode": code, "faultString": message}),
-                    }
-                })
-                .collect();
-            return Ok(Value::Array(results));
-        }
-        _ => {}
+    if let Some((_, procedure)) = SYSTEM_PROCEDURES.iter().find(|(known, _)| *known == name) {
+        return procedure(caller, name, parameters);
     }
-    let key = trans_key(parameters);
-    match name {
-        "GetAlive" => Ok(answer(key?, json!({"Alive": true}))),
-        "GetVersion" => Ok(answer(key?, json!({"Version": env!("CARGO_PKG_VERSION"), "Protocol": crate::PROTOCOL}))),
-        "IsControlOn" => Ok(answer(key?, json!({"Control": crate::control()}))),
-        "GetState" => {
-            let all = params::served();
-            let mut modules: Vec<&str> = all.iter().map(|entry| entry.param.module).collect();
-            modules.dedup();
-            let (revision, _) = params::since_served(u64::MAX);
-            Ok(answer(key?, json!({"Control": crate::control(), "Modules": modules.len(), "Parameters": all.len(), "Clients": events::count(), "Rev": revision})))
-        }
-        "GetModules" => {
-            let mut modules: Vec<(&'static str, usize)> = Vec::new();
-            for entry in params::served() {
-                match modules.iter_mut().find(|module| module.0 == entry.param.module) {
-                    Some(module) => module.1 += 1,
-                    None => modules.push((entry.param.module, 1)),
-                }
+    if let Some((_, procedure)) = KEYED_PROCEDURES.iter().find(|(known, _)| *known == name) {
+        let key = trans_key(parameters)?;
+        let members = procedure(caller, &key, parameters)?;
+        return Ok(answer(key, members));
+    }
+    parameter_procedure(caller, name, parameters)
+}
+
+/// system.listMethods.
+fn list_methods(_caller: &Call, _name: &str, _parameters: &[Value]) -> Outcome {
+    Ok(json!(list().iter().map(|procedure| procedure["name"].clone()).collect::<Vec<_>>()))
+}
+
+/// system.methodHelp and system.methodSignature.
+fn describe_method(_caller: &Call, name: &str, parameters: &[Value]) -> Outcome {
+    let wanted = parameters.first().and_then(Value::as_str).ok_or_else(|| bad("param 1 is a procedure's name"))?;
+    let procedure = list().into_iter().find(|procedure| procedure["name"] == wanted).ok_or_else(|| (fault::NO_METHOD, format!("no procedure {wanted}")))?;
+    Ok(if name == "system.methodHelp" {
+        procedure["help"].clone()
+    } else {
+        json!([procedure["signature"].as_str().unwrap_or("").split(' ').collect::<Vec<_>>()])
+    })
+}
+
+/// system.multicall: each call answered in turn, its fault in its place.
+fn multicall(caller: &Call, _name: &str, parameters: &[Value]) -> Outcome {
+    let calls = parameters.first().and_then(Value::as_array).ok_or_else(|| bad("param 1 is an array of {methodName, params}"))?;
+    let results = calls
+        .iter()
+        .map(|one| {
+            let method = one["methodName"].as_str().unwrap_or("");
+            let arguments = one["params"].as_array().cloned().unwrap_or_default();
+            if method == "system.multicall" {
+                return json!({"faultCode": fault::BAD_PARAMETERS, "faultString": "system.multicall inside system.multicall"});
             }
-            Ok(answer(key?, json!({"Modules": modules.iter().map(|(name, count)| json!({"Name": name, "Parameters": count})).collect::<Vec<_>>()})))
+            match dispatch(caller, method, &arguments) {
+                Ok(result) => json!([result]),
+                Err((code, message)) => json!({"faultCode": code, "faultString": message}),
+            }
+        })
+        .collect();
+    Ok(Value::Array(results))
+}
+
+fn get_state(_caller: &Call, _key: &Value, _parameters: &[Value]) -> Result<Value, Fault> {
+    let all = params::served();
+    let mut modules: Vec<&str> = all.iter().map(|entry| entry.param.module).collect();
+    modules.dedup();
+    let (revision, _) = params::since_served(u64::MAX);
+    Ok(json!({"Control": crate::control(), "Modules": modules.len(), "Parameters": all.len(), "Clients": events::count(), "Rev": revision}))
+}
+
+fn get_modules(_caller: &Call, _key: &Value, _parameters: &[Value]) -> Result<Value, Fault> {
+    let mut modules: Vec<(&'static str, usize)> = Vec::new();
+    for entry in params::served() {
+        match modules.iter_mut().find(|module| module.0 == entry.param.module) {
+            Some(module) => module.1 += 1,
+            None => modules.push((entry.param.module, 1)),
         }
-        "GetObjectList" => {
-            let key = key?;
-            let module = parameters.get(1).and_then(Value::as_str).unwrap_or("");
-            let list: Vec<String> = params::served().into_iter().filter(|entry| module.is_empty() || entry.param.module == module).map(|entry| entry.param.path).collect();
-            Ok(answer(key, json!({"Objects": list})))
+    }
+    Ok(json!({"Modules": modules.iter().map(|(name, count)| json!({"Name": name, "Parameters": count})).collect::<Vec<_>>()}))
+}
+
+fn get_object_list(_caller: &Call, _key: &Value, parameters: &[Value]) -> Result<Value, Fault> {
+    let module = parameters.get(1).and_then(Value::as_str).unwrap_or("");
+    let list: Vec<String> = params::served().into_iter().filter(|entry| module.is_empty() || entry.param.module == module).map(|entry| entry.param.path).collect();
+    Ok(json!({"Objects": list}))
+}
+
+fn get_object_property(_caller: &Call, _key: &Value, parameters: &[Value]) -> Result<Value, Fault> {
+    let found = entry(text(parameters, 1, "a parameter's path")?)?;
+    Ok(json!({"Object": describe(&found.param, &found.value, found.rev)}))
+}
+
+fn get_value(_caller: &Call, _key: &Value, parameters: &[Value]) -> Result<Value, Fault> {
+    params::want();
+    let found = entry(text(parameters, 1, "a parameter's path")?)?;
+    Ok(json!({"Path": found.param.path, "Value": found.value, "Rev": found.rev}))
+}
+
+fn get_values(_caller: &Call, _key: &Value, parameters: &[Value]) -> Result<Value, Fault> {
+    params::want();
+    let mut values = Map::new();
+    match argument(parameters, 1, "an array of paths, or a module's name")? {
+        Value::Array(paths) => {
+            for path in paths {
+                let path = path.as_str().ok_or_else(|| bad("a path is text"))?;
+                values.insert(path.to_string(), entry(path)?.value);
+            }
         }
-        "GetObjectProperty" => {
-            let key = key?;
-            let found = entry(text(parameters, 1, "a parameter's path")?)?;
-            Ok(answer(key, json!({"Object": describe(&found.param, &found.value, found.rev)})))
+        Value::String(module) => {
+            for found in params::served().into_iter().filter(|entry| module.is_empty() || entry.param.module == module.as_str()) {
+                values.insert(found.param.path, found.value);
+            }
         }
-        "GetValue" => {
-            let key = key?;
+        _ => return Err(bad("param 2 is an array of paths, or a module's name")),
+    }
+    Ok(json!({"Values": values}))
+}
+
+fn get_changes(_caller: &Call, _key: &Value, parameters: &[Value]) -> Result<Value, Fault> {
+    params::want();
+    let since = parameters.get(1).and_then(Value::as_f64).unwrap_or(0.0).max(0.0) as u64;
+    // 0: every parameter, also those not read yet
+    let (revision, list) = if since == 0 { (params::since_served(u64::MAX).0, params::served()) } else { params::since_served(since) };
+    let values: Map<String, Value> = list.into_iter().map(|entry| (entry.param.path, entry.value)).collect();
+    Ok(json!({"Rev": revision, "Values": values}))
+}
+
+fn set_value(caller: &Call, _key: &Value, parameters: &[Value]) -> Result<Value, Fault> {
+    let path = text(parameters, 1, "a parameter's path")?;
+    let now = set(caller, path, argument(parameters, 2, "the value")?)?;
+    Ok(json!({"Path": path, "Value": now}))
+}
+
+fn set_values(caller: &Call, _key: &Value, parameters: &[Value]) -> Result<Value, Fault> {
+    let wanted = argument(parameters, 1, "a struct {path: value}")?.as_object().ok_or_else(|| bad("param 2 is a struct {path: value}"))?;
+    let mut values = Map::new();
+    let mut errors = Map::new();
+    for (path, value) in wanted {
+        match set(caller, path, value) {
+            Ok(now) => {
+                values.insert(path.clone(), now);
+            }
+            Err((code, message)) if code == fault::CONTROL_OFF => return Err((code, message)),
+            Err((_, message)) => {
+                errors.insert(path.clone(), json!(message));
+            }
+        }
+    }
+    Ok(json!({"Values": values, "Errors": errors}))
+}
+
+fn fire_action(caller: &Call, _key: &Value, parameters: &[Value]) -> Result<Value, Fault> {
+    let path = text(parameters, 1, "an action's path")?;
+    fire(caller, path)?;
+    Ok(json!({"Path": path}))
+}
+
+/// The port and the path that a client gives to register or unregister.
+fn client_port_and_path(parameters: &[Value]) -> Result<(u16, &str), Fault> {
+    let port = argument(parameters, 1, "the client's port")?.as_f64().filter(|port| *port >= 1.0 && *port <= 65535.0).ok_or_else(|| bad("param 2 is the client's port"))? as u16;
+    let path = parameters.get(2).and_then(Value::as_str).filter(|path| !path.is_empty()).unwrap_or("/");
+    Ok((port, path))
+}
+
+/// The host of a client: parameter `host_at`, else the caller. It must be the caller's own address.
+fn client_host(caller: &Call, parameters: &[Value], host_at: usize) -> Result<String, Fault> {
+    let host = parameters.get(host_at).and_then(Value::as_str).filter(|host| !host.is_empty()).map(String::from).unwrap_or_else(|| caller.from.clone());
+    if !own_host(&caller.from, &host) {
+        return Err(bad(format!("host {host} is not your own address ({}): a client registers only itself", caller.from)));
+    }
+    Ok(host)
+}
+
+/// Registers a client for the changes that `filter` lets through (None: all).
+fn add_client(host: &str, port: u16, path: &str, key: &Value, filter: Option<Vec<String>>) -> Result<Value, Fault> {
+    let client = events::add(host, port, path, key.clone(), filter)
+        .ok_or_else(|| (fault::CLIENTS_FULL, format!("{} clients are registered, the most there can be: unregister one first", events::MOST_CLIENTS)))?;
+    Ok(json!({"Client": client}))
+}
+
+fn register_for_all_events(caller: &Call, key: &Value, parameters: &[Value]) -> Result<Value, Fault> {
+    let (port, path) = client_port_and_path(parameters)?;
+    let host = client_host(caller, parameters, 3)?;
+    add_client(&host, port, path, key, None)
+}
+
+fn register_for_events(caller: &Call, key: &Value, parameters: &[Value]) -> Result<Value, Fault> {
+    let (port, path) = client_port_and_path(parameters)?;
+    let prefixes: Vec<String> = argument(parameters, 3, "an array of paths or prefixes")?
+        .as_array()
+        .ok_or_else(|| bad("param 4 is an array of paths or prefixes"))?
+        .iter()
+        .filter_map(|prefix| prefix.as_str().map(String::from))
+        .collect();
+    let host = client_host(caller, parameters, 4)?;
+    add_client(&host, port, path, key, Some(prefixes))
+}
+
+fn unregister_for_all_events(caller: &Call, _key: &Value, parameters: &[Value]) -> Result<Value, Fault> {
+    let (port, path) = client_port_and_path(parameters)?;
+    let host = client_host(caller, parameters, 3)?;
+    Ok(json!({"Removed": events::remove(&host, port, path)}))
+}
+
+/// A parameter's own procedure: Get…, Set… or Fire….
+fn parameter_procedure(caller: &Call, name: &str, parameters: &[Value]) -> Outcome {
+    let (found, verb) = by_name(name).ok_or_else(|| (fault::NO_METHOD, format!("no procedure {name} (system.listMethods lists them)")))?;
+    let key = trans_key(parameters)?;
+    let path = found.param.path.clone();
+    let members = match verb {
+        "Get" => {
             params::want();
-            let found = entry(text(parameters, 1, "a parameter's path")?)?;
-            Ok(answer(key, json!({"Path": found.param.path, "Value": found.value, "Rev": found.rev})))
+            json!({"Value": found.value, "Rev": found.rev})
         }
-        "GetValues" => {
-            let key = key?;
-            params::want();
-            let mut values = Map::new();
-            match argument(parameters, 1, "an array of paths, or a module's name")? {
-                Value::Array(paths) => {
-                    for path in paths {
-                        let path = path.as_str().ok_or_else(|| bad("a path is text"))?;
-                        values.insert(path.to_string(), entry(path)?.value);
-                    }
-                }
-                Value::String(module) => {
-                    for found in params::served().into_iter().filter(|entry| module.is_empty() || entry.param.module == module.as_str()) {
-                        values.insert(found.param.path, found.value);
-                    }
-                }
-                _ => return Err(bad("param 2 is an array of paths, or a module's name")),
-            }
-            Ok(answer(key, json!({"Values": values})))
-        }
-        "GetChanges" => {
-            let key = key?;
-            params::want();
-            let since = parameters.get(1).and_then(Value::as_f64).unwrap_or(0.0).max(0.0) as u64;
-            // 0: every parameter, also those not read yet
-            let (revision, list) = if since == 0 { (params::since_served(u64::MAX).0, params::served()) } else { params::since_served(since) };
-            let values: Map<String, Value> = list.into_iter().map(|entry| (entry.param.path, entry.value)).collect();
-            Ok(answer(key, json!({"Rev": revision, "Values": values})))
-        }
-        "SetValue" => {
-            let key = key?;
-            let path = text(parameters, 1, "a parameter's path")?;
-            let now = set(caller, path, argument(parameters, 2, "the value")?)?;
-            Ok(answer(key, json!({"Path": path, "Value": now})))
-        }
-        "SetValues" => {
-            let key = key?;
-            let wanted = argument(parameters, 1, "a struct {path: value}")?.as_object().ok_or_else(|| bad("param 2 is a struct {path: value}"))?;
-            let mut values = Map::new();
-            let mut errors = Map::new();
-            for (path, value) in wanted {
-                match set(caller, path, value) {
-                    Ok(now) => {
-                        values.insert(path.clone(), now);
-                    }
-                    Err((code, message)) if code == fault::CONTROL_OFF => return Err((code, message)),
-                    Err((_, message)) => {
-                        errors.insert(path.clone(), json!(message));
-                    }
-                }
-            }
-            Ok(answer(key, json!({"Values": values, "Errors": errors})))
-        }
-        "Fire" => {
-            let key = key?;
-            let path = text(parameters, 1, "an action's path")?;
-            fire(caller, path)?;
-            Ok(answer(key, json!({"Path": path})))
-        }
-        "RegisterForAllEvents" | "RegisterForEvents" | "UnregisterForAllEvents" => {
-            let key = key?;
-            let port = argument(parameters, 1, "the client's port")?.as_f64().filter(|port| *port >= 1.0 && *port <= 65535.0).ok_or_else(|| bad("param 2 is the client's port"))? as u16;
-            let path = parameters.get(2).and_then(Value::as_str).filter(|path| !path.is_empty()).unwrap_or("/");
-            let (filter, host_at) = if name == "RegisterForEvents" {
-                let prefixes: Vec<String> = argument(parameters, 3, "an array of paths or prefixes")?
-                    .as_array()
-                    .ok_or_else(|| bad("param 4 is an array of paths or prefixes"))?
-                    .iter()
-                    .filter_map(|prefix| prefix.as_str().map(String::from))
-                    .collect();
-                (Some(prefixes), 4)
-            } else {
-                (None, 3)
-            };
-            let host = parameters.get(host_at).and_then(Value::as_str).filter(|host| !host.is_empty()).map(String::from).unwrap_or_else(|| caller.from.clone());
-            if !own_host(&caller.from, &host) {
-                return Err(bad(format!("host {host} is not your own address ({}): a client registers only itself", caller.from)));
-            }
-            if name == "UnregisterForAllEvents" {
-                return Ok(answer(key, json!({"Removed": events::remove(&host, port, path)})));
-            }
-            let client = events::add(&host, port, path, key.clone(), filter)
-                .ok_or_else(|| (fault::CLIENTS_FULL, format!("{} clients are registered, the most there can be: unregister one first", events::MOST_CLIENTS)))?;
-            Ok(answer(key, json!({"Client": client})))
-        }
+        "Set" => json!({"Value": set(caller, &path, argument(parameters, 1, "the value")?)?}),
         _ => {
-            let (found, verb) = by_name(name).ok_or_else(|| (fault::NO_METHOD, format!("no procedure {name} (system.listMethods lists them)")))?;
-            let key = key?;
-            let path = found.param.path.clone();
-            match verb {
-                "Get" => {
-                    params::want();
-                    Ok(answer(key, json!({"Value": found.value, "Rev": found.rev})))
-                }
-                "Set" => {
-                    let now = set(caller, &path, argument(parameters, 1, "the value")?)?;
-                    Ok(answer(key, json!({"Value": now})))
-                }
-                _ => {
-                    fire(caller, &path)?;
-                    Ok(answer(key, json!({"Fired": true})))
-                }
-            }
+            fire(caller, &path)?;
+            json!({"Fired": true})
         }
-    }
+    };
+    Ok(answer(key, members))
 }
