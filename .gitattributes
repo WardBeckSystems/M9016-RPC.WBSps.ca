@@ -1,0 +1,2 @@
+# routes.txt is compared byte for byte by a test: LF (line feed) line endings on every checkout
+rust/src/routes.txt text eol=lf

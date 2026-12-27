@@ -125,6 +125,8 @@ fn sets_only_under_control_and_through_the_module() {
     let before = lock(&MODULE).3;
     assert_eq!(call("FireRpctestReset", &[json!("K")]).unwrap()["Fired"], json!(true));
     assert_eq!(lock(&MODULE).3, before + 1);
+    assert_eq!(call("Fire", &[json!("K"), json!("rpctest/reset")]).unwrap()["Path"], json!("rpctest/reset"));
+    assert_eq!(lock(&MODULE).3, before + 2);
     set_control(false);
 }
 
@@ -238,6 +240,9 @@ fn a_client_registers_only_itself() {
     for (from, host) in [("10.0.0.9", "10.0.0.9"), ("10.0.0.9", ""), ("127.0.0.1", "localhost"), ("127.0.0.1", "127.0.0.1"), ("::1", "127.0.0.1")] {
         assert_eq!(register(from, host), Ok(()), "{host} from {from}");
     }
+    // RegisterForEvents takes the host one place later (after its paths): another's address is a fault there too
+    assert_eq!(call("RegisterForEvents", &[json!("H"), json!(9), json!("/own"), json!(["rpctest/"]), json!("10.0.0.9")]).unwrap_err().0, methods::fault::BAD_PARAMETERS);
+    assert_eq!(events::count(), before, "no client, so no thread");
     // the same for another's events: they are not stopped
     assert_eq!(call("UnregisterForAllEvents", &[json!("H"), json!(9), json!("/own"), json!("10.0.0.9")]).unwrap_err().0, methods::fault::BAD_PARAMETERS);
 }
@@ -456,6 +461,12 @@ fn every_procedure_reaches_its_action() {
     for (name, ..) in methods::GENERIC {
         assert!(full.iter().any(|(listed, _)| listed == name), "{name} is not in the list of this test");
     }
+    // the two handler tables hold the names of GENERIC, no more and no fewer
+    let mut handled: Vec<&str> = methods::SYSTEM_PROCEDURES.iter().map(|(name, _)| *name).chain(methods::KEYED_PROCEDURES.iter().map(|(name, _)| *name)).collect();
+    let mut described: Vec<&str> = methods::GENERIC.iter().map(|(name, ..)| *name).collect();
+    handled.sort_unstable();
+    described.sort_unstable();
+    assert_eq!(handled, described);
     let mut lines = Vec::new();
     for (name, parameters) in full {
         lines.push(reached(name, &[]));

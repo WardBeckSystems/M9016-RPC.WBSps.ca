@@ -259,7 +259,7 @@ type SystemProcedure = fn(&Call, &str, &[Value]) -> Outcome;
 type KeyedProcedure = fn(&Call, &Value, &[Value]) -> Result<Value, Fault>;
 
 /// The system.* procedures (XML-RPC introspection), by name.
-const SYSTEM_PROCEDURES: &[(&str, SystemProcedure)] = &[
+pub(crate) const SYSTEM_PROCEDURES: &[(&str, SystemProcedure)] = &[
     ("system.listMethods", list_methods),
     ("system.methodHelp", describe_method),
     ("system.methodSignature", describe_method),
@@ -267,7 +267,7 @@ const SYSTEM_PROCEDURES: &[(&str, SystemProcedure)] = &[
 ];
 
 /// The generic procedures that take a TransKey, by name. With `SYSTEM_PROCEDURES` these are the names of `GENERIC`.
-const KEYED_PROCEDURES: &[(&str, KeyedProcedure)] = &[
+pub(crate) const KEYED_PROCEDURES: &[(&str, KeyedProcedure)] = &[
     ("GetAlive", |_, _, _| Ok(json!({"Alive": true}))),
     ("GetVersion", |_, _, _| Ok(json!({"Version": env!("CARGO_PKG_VERSION"), "Protocol": crate::PROTOCOL}))),
     ("IsControlOn", |_, _, _| Ok(json!({"Control": crate::control()}))),
