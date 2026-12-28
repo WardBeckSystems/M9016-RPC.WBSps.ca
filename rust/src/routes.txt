@@ -1,0 +1,75 @@
+GetAlive [] -> fault 2: the first param is the TransKey (any text)
+GetAlive ["K"] -> answer {TransKey, Alive}
+GetAlive ["K"] -> answer {TransKey, Alive}
+GetVersion [] -> fault 2: the first param is the TransKey (any text)
+GetVersion ["K"] -> answer {TransKey, Version, Protocol}
+GetVersion ["K"] -> answer {TransKey, Version, Protocol}
+GetState [] -> fault 2: the first param is the TransKey (any text)
+GetState ["K"] -> answer {TransKey, Control, Modules, Parameters, Clients, Rev}
+GetState ["K"] -> answer {TransKey, Control, Modules, Parameters, Clients, Rev}
+IsControlOn [] -> fault 2: the first param is the TransKey (any text)
+IsControlOn ["K"] -> answer {TransKey, Control}
+IsControlOn ["K"] -> answer {TransKey, Control}
+GetModules [] -> fault 2: the first param is the TransKey (any text)
+GetModules ["K"] -> answer {TransKey, Modules}
+GetModules ["K"] -> answer {TransKey, Modules}
+GetObjectList [] -> fault 2: the first param is the TransKey (any text)
+GetObjectList ["K"] -> answer {TransKey, Objects}
+GetObjectList ["K","rpctest"] -> answer {TransKey, Objects}
+GetObjectProperty [] -> fault 2: the first param is the TransKey (any text)
+GetObjectProperty ["K"] -> fault 2: param 2 is a parameter's path
+GetObjectProperty ["K","rpctest/on"] -> answer {TransKey, Object}
+GetValue [] -> fault 2: the first param is the TransKey (any text)
+GetValue ["K"] -> fault 2: param 2 is a parameter's path
+GetValue ["K","rpctest/temp"] -> answer {TransKey, Path, Value, Rev}
+GetValues [] -> fault 2: the first param is the TransKey (any text)
+GetValues ["K"] -> fault 2: param 2 is an array of paths, or a module's name
+GetValues ["K",["rpctest/temp"]] -> answer {TransKey, Values}
+GetChanges [] -> fault 2: the first param is the TransKey (any text)
+GetChanges ["K"] -> answer {TransKey, Rev, Values}
+GetChanges ["K",0] -> answer {TransKey, Rev, Values}
+SetValue [] -> fault 2: the first param is the TransKey (any text)
+SetValue ["K"] -> fault 2: param 2 is a parameter's path
+SetValue ["K","rpctest/level",1] -> fault 4: CONTROL is off: RPC is read only
+SetValues [] -> fault 2: the first param is the TransKey (any text)
+SetValues ["K"] -> fault 2: param 2 is a struct {path: value}
+SetValues ["K",{"rpctest/on":true}] -> fault 4: CONTROL is off: RPC is read only
+Fire [] -> fault 2: the first param is the TransKey (any text)
+Fire ["K"] -> fault 2: param 2 is an action's path
+Fire ["K","rpctest/reset"] -> fault 4: CONTROL is off: RPC is read only
+RegisterForAllEvents [] -> fault 2: the first param is the TransKey (any text)
+RegisterForAllEvents ["K"] -> fault 2: param 2 is the client's port
+RegisterForAllEvents ["K",9,"/routes"] -> answer {TransKey, Client}
+RegisterForEvents [] -> fault 2: the first param is the TransKey (any text)
+RegisterForEvents ["K"] -> fault 2: param 2 is the client's port
+RegisterForEvents ["K",9,"/routes",["rpctest/"]] -> answer {TransKey, Client}
+UnregisterForAllEvents [] -> fault 2: the first param is the TransKey (any text)
+UnregisterForAllEvents ["K"] -> fault 2: param 2 is the client's port
+UnregisterForAllEvents ["K",9,"/routes"] -> answer {TransKey, Removed}
+system.listMethods [] -> array, first "GetAlive"
+system.listMethods ["K"] -> array, first "GetAlive"
+system.listMethods [] -> array, first "GetAlive"
+system.methodHelp [] -> fault 2: param 1 is a procedure's name
+system.methodHelp ["K"] -> fault 1: no procedure K
+system.methodHelp ["GetAlive"] -> answer "Is the server there: {TransKey, Alive: true}."
+system.methodSignature [] -> fault 2: param 1 is a procedure's name
+system.methodSignature ["K"] -> fault 1: no procedure K
+system.methodSignature ["GetAlive"] -> answer [["struct","string"]]
+system.multicall [] -> fault 2: param 1 is an array of {methodName, params}
+system.multicall ["K"] -> fault 2: param 1 is an array of {methodName, params}
+system.multicall [[{"methodName":"GetAlive","params":["a"]},{"methodName":"system.multicall","params":[]}]] -> answer [[{"TransKey":"a","Alive":true}],{"faultCode":2,"faultString":"system.multicall inside system.multicall"}]
+GetRpctestLevel [] -> fault 2: the first param is the TransKey (any text)
+GetRpctestLevel ["K"] -> answer {TransKey, Value, Rev}
+GetRpctestLevel ["K"] -> answer {TransKey, Value, Rev}
+SetRpctestLevel [] -> fault 2: the first param is the TransKey (any text)
+SetRpctestLevel ["K"] -> fault 2: param 2 is the value
+SetRpctestLevel ["K",1] -> fault 4: CONTROL is off: RPC is read only
+FireRpctestReset [] -> fault 2: the first param is the TransKey (any text)
+FireRpctestReset ["K"] -> fault 4: CONTROL is off: RPC is read only
+FireRpctestReset ["K"] -> fault 4: CONTROL is off: RPC is read only
+SetRpctestTemp [] -> fault 1: no procedure SetRpctestTemp (system.listMethods lists them)
+SetRpctestTemp ["K"] -> fault 1: no procedure SetRpctestTemp (system.listMethods lists them)
+SetRpctestTemp ["K",1] -> fault 1: no procedure SetRpctestTemp (system.listMethods lists them)
+NoSuchThing [] -> fault 1: no procedure NoSuchThing (system.listMethods lists them)
+NoSuchThing ["K"] -> fault 1: no procedure NoSuchThing (system.listMethods lists them)
+NoSuchThing ["K"] -> fault 1: no procedure NoSuchThing (system.listMethods lists them)
