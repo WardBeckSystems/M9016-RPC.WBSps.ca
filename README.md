@@ -1,5 +1,41 @@
 # M9016 RPC
 
+<!-- made:blocks -->
+## Block diagrams
+
+Solid lines: audio or data. Dotted lines: side chain or control. What each block does: [BLOCKS.md](BLOCKS.md).
+
+### M9016 RPC Server, Modules, Objects, Get and Set, Clients, Calls
+
+```mermaid
+flowchart LR
+    M9016__http(["HTTP 9016"])
+    M9016__guard{{"ORIGIN AND HOST"}}
+    M9016__decode["XML OR JSON"]
+    M9016__face(["XTM CALL"])
+    M9016__methods["PROCEDURES"]
+    M9016__access{{"CONTROL ACCESS"}}
+    M9016__registry[("PARAMETER REGISTRY")]
+    M9016__answer(["RESPONSE"])
+    M9016__calls>"CALL LIST"]
+    M9016__clients[("EVENT CLIENTS")]
+    M9016__events(["CALLBACKS"])
+    M9016__http --> M9016__guard
+    M9016__guard --> M9016__decode
+    M9016__decode --> M9016__methods
+    M9016__face --> M9016__methods
+    M9016__methods --> M9016__access
+    M9016__access --> M9016__registry
+    M9016__registry --> M9016__methods
+    M9016__methods --> M9016__answer
+    M9016__methods --> M9016__calls
+    M9016__registry --> M9016__events
+    M9016__methods -.-> M9016__clients
+    M9016__clients -.-> M9016__events
+```
+
+<!-- /made:blocks -->
+
 <!-- made:top -->
 | Module | What it does | Live module | Archive document | Core code |
 |---|---|---|---|---|

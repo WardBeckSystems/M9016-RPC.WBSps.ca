@@ -1,0 +1,141 @@
+{
+ "format": 1,
+ "devices": [
+  {
+   "device": "M9016",
+   "title": "RPC Server, Modules, Objects, Get and Set, Clients, Calls",
+   "plugin": "rpc",
+   "source": [
+    "rust/src/lib.rs",
+    "rust/src/plugin.rs",
+    "rust/src/server.rs",
+    "rust/src/xml.rs",
+    "rust/src/methods.rs",
+    "rust/src/events.rs"
+   ],
+   "blocks": [
+    {
+     "id": "http",
+     "label": "HTTP 9016",
+     "role": "input",
+     "does": "One thread a connection, limited; 30 s timeouts, head 64 KiB, body 4 MiB; loopback only unless the profile opens the network"
+    },
+    {
+     "id": "guard",
+     "label": "ORIGIN AND HOST",
+     "role": "switch",
+     "does": "Web pages: only Ward-Beck or local origins; Host must name this machine"
+    },
+    {
+     "id": "decode",
+     "label": "XML OR JSON",
+     "role": "processor",
+     "does": "A body starting { or [ is JSON-RPC 2.0 (batch), else an XML-RPC methodCall"
+    },
+    {
+     "id": "face",
+     "label": "XTM CALL",
+     "role": "input",
+     "does": "POST /api/rpc call: the face's own GET and SET, may always write"
+    },
+    {
+     "id": "methods",
+     "label": "PROCEDURES",
+     "role": "processor",
+     "does": "GetX, SetX, FireX per parameter, generic calls, introspection, multicall; TransKey echoed"
+    },
+    {
+     "id": "access",
+     "label": "CONTROL ACCESS",
+     "role": "switch",
+     "does": "Set and Fire need CONTROL on and a caller WBS_CONTROL_PEERS allows",
+     "parameters": [
+      "rpc/control"
+     ]
+    },
+    {
+     "id": "registry",
+     "label": "PARAMETER REGISTRY",
+     "role": "store",
+     "does": "The Tap's parameters with a revision for GetChanges"
+    },
+    {
+     "id": "answer",
+     "label": "RESPONSE",
+     "role": "output",
+     "does": "methodResponse, fault or JSON-RPC result; a notification gets 204"
+    },
+    {
+     "id": "calls",
+     "label": "CALL LIST",
+     "role": "meter",
+     "does": "The last 60 calls with their milliseconds"
+    },
+    {
+     "id": "clients",
+     "label": "EVENT CLIENTS",
+     "role": "store",
+     "does": "At most 16, each registers only its own address"
+    },
+    {
+     "id": "events",
+     "label": "CALLBACKS",
+     "role": "output",
+     "does": "ParameterChange (up to 500), ControlChange, ConfigurationChange; 100 ms tick, GetAlive every 10 s, dropped after 3 failures"
+    }
+   ],
+   "connections": [
+    [
+     "http",
+     "guard"
+    ],
+    [
+     "guard",
+     "decode"
+    ],
+    [
+     "decode",
+     "methods"
+    ],
+    [
+     "face",
+     "methods"
+    ],
+    [
+     "methods",
+     "access"
+    ],
+    [
+     "access",
+     "registry"
+    ],
+    [
+     "registry",
+     "methods"
+    ],
+    [
+     "methods",
+     "answer"
+    ],
+    [
+     "methods",
+     "calls"
+    ],
+    [
+     "registry",
+     "events"
+    ],
+    [
+     "methods",
+     "clients",
+     "control"
+    ],
+    [
+     "clients",
+     "events",
+     "control"
+    ]
+   ]
+  }
+ ]
+}

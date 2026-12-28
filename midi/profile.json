@@ -35,12 +35,145 @@
       "resources": [
         "ResourceList",
         "DeviceInfo",
-        "State"
+        "State",
+        "X-Blocks"
       ],
       "parameters": [
         {
           "path": "rpc/control",
           "kind": "bool"
+        }
+      ],
+      "blocks": [
+        {
+          "name": "M9016/http",
+          "label": "HTTP 9016",
+          "role": "input",
+          "parameters": []
+        },
+        {
+          "name": "M9016/guard",
+          "label": "ORIGIN AND HOST",
+          "role": "switch",
+          "parameters": []
+        },
+        {
+          "name": "M9016/decode",
+          "label": "XML OR JSON",
+          "role": "processor",
+          "parameters": []
+        },
+        {
+          "name": "M9016/face",
+          "label": "XTM CALL",
+          "role": "input",
+          "parameters": []
+        },
+        {
+          "name": "M9016/methods",
+          "label": "PROCEDURES",
+          "role": "processor",
+          "parameters": []
+        },
+        {
+          "name": "M9016/access",
+          "label": "CONTROL ACCESS",
+          "role": "switch",
+          "parameters": [
+            "rpc/control"
+          ]
+        },
+        {
+          "name": "M9016/registry",
+          "label": "PARAMETER REGISTRY",
+          "role": "store",
+          "parameters": []
+        },
+        {
+          "name": "M9016/answer",
+          "label": "RESPONSE",
+          "role": "output",
+          "parameters": []
+        },
+        {
+          "name": "M9016/calls",
+          "label": "CALL LIST",
+          "role": "meter",
+          "parameters": []
+        },
+        {
+          "name": "M9016/clients",
+          "label": "EVENT CLIENTS",
+          "role": "store",
+          "parameters": []
+        },
+        {
+          "name": "M9016/events",
+          "label": "CALLBACKS",
+          "role": "output",
+          "parameters": []
+        }
+      ],
+      "connections": [
+        {
+          "source": "M9016/http",
+          "destination": "M9016/guard",
+          "control": false
+        },
+        {
+          "source": "M9016/guard",
+          "destination": "M9016/decode",
+          "control": false
+        },
+        {
+          "source": "M9016/decode",
+          "destination": "M9016/methods",
+          "control": false
+        },
+        {
+          "source": "M9016/face",
+          "destination": "M9016/methods",
+          "control": false
+        },
+        {
+          "source": "M9016/methods",
+          "destination": "M9016/access",
+          "control": false
+        },
+        {
+          "source": "M9016/access",
+          "destination": "M9016/registry",
+          "control": false
+        },
+        {
+          "source": "M9016/registry",
+          "destination": "M9016/methods",
+          "control": false
+        },
+        {
+          "source": "M9016/methods",
+          "destination": "M9016/answer",
+          "control": false
+        },
+        {
+          "source": "M9016/methods",
+          "destination": "M9016/calls",
+          "control": false
+        },
+        {
+          "source": "M9016/registry",
+          "destination": "M9016/events",
+          "control": false
+        },
+        {
+          "source": "M9016/methods",
+          "destination": "M9016/clients",
+          "control": true
+        },
+        {
+          "source": "M9016/clients",
+          "destination": "M9016/events",
+          "control": true
         }
       ]
     }
