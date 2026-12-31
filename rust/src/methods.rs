@@ -315,9 +315,41 @@ fn describe_method(_caller: &Call, name: &str, parameters: &[Value]) -> Outcome 
     })
 }
 
+/// The most calls in one request, and about how many bytes their answers can have together.
+const MOST_CALLS: usize = 1000;
+const MOST_ANSWER_BYTES: usize = 16 << 20;
+
+/// What is left of the limits of one request with many calls (system.multicall, a JSON-RPC batch).
+///
+/// Why: a small call can have an answer of a megabyte (all parameters), and a request has room for thousands of calls.
+pub struct Allowance {
+    calls: usize,
+    bytes: usize,
+}
+
+impl Allowance {
+    /// The full limits, for a new request.
+    pub fn new() -> Allowance {
+        Allowance { calls: MOST_CALLS, bytes: MOST_ANSWER_BYTES }
+    }
+    /// Makes one call within the limits. Past them the answer is a fault and the call is not made.
+    pub fn dispatch(&mut self, caller: &Call, name: &str, parameters: &[Value]) -> Outcome {
+        if self.calls == 0 || self.bytes == 0 {
+            return Err(bad("too many calls in one request, or too long an answer"));
+        }
+        self.calls -= 1;
+        let outcome = dispatch(caller, name, parameters);
+        if let Ok(result) = &outcome {
+            self.bytes = self.bytes.saturating_sub(result.to_string().len());
+        }
+        outcome
+    }
+}
+
 /// system.multicall: each call answered in turn, its fault in its place.
 fn multicall(caller: &Call, _name: &str, parameters: &[Value]) -> Outcome {
     let calls = parameters.first().and_then(Value::as_array).ok_or_else(|| bad("param 1 is an array of {methodName, params}"))?;
+    let mut allowance = Allowance::new();
     let results = calls
         .iter()
         .map(|one| {
@@ -326,7 +358,7 @@ fn multicall(caller: &Call, _name: &str, parameters: &[Value]) -> Outcome {
             if method == "system.multicall" {
                 return json!({"faultCode": fault::BAD_PARAMETERS, "faultString": "system.multicall inside system.multicall"});
             }
-            match dispatch(caller, method, &arguments) {
+            match allowance.dispatch(caller, method, &arguments) {
                 Ok(result) => json!([result]),
                 Err((code, message)) => json!({"faultCode": code, "faultString": message}),
             }

@@ -480,3 +480,34 @@ fn every_procedure_reaches_its_action() {
     }
     assert_eq!(got, std::fs::read_to_string(&path).expect("src/routes.txt"));
 }
+
+/// Values inside each other have a limit, so that a small document cannot end the Tap.
+#[test]
+fn values_too_deep_are_refused() {
+    let nested = |depth: usize| {
+        let (open, close) = ("<value><array><data>".repeat(depth), "</data></array></value>".repeat(depth));
+        format!("<methodCall><methodName>GetState</methodName><params><param>{open}<value>1</value>{close}</param></params></methodCall>")
+    };
+    assert!(xml::parse_call(&nested(60)).is_ok());
+    assert!(xml::parse_call(&nested(64)).unwrap_err().contains("inside each other"));
+    assert!(xml::parse_call(&nested(1_000)).is_err());
+}
+
+/// One request makes a limited number of calls, and its answers have a limited size.
+#[test]
+fn one_request_has_a_limit_of_calls() {
+    setup();
+    let calls = vec![json!({"methodName": "system.methodHelp", "params": ["GetState"]}); 3_000];
+    let answers = call("system.multicall", &[Value::Array(calls)]).unwrap();
+    let answered = answers.as_array().unwrap().iter().filter(|answer| answer.is_array()).count();
+    assert_eq!((answered, answers.as_array().unwrap().len()), (1_000, 3_000));
+}
+
+/// The CALLS list keeps the start of a long name and a long key only.
+#[test]
+fn a_long_call_is_cut_in_the_list() {
+    let long = "k".repeat(1 << 20);
+    crate::log_call("192.0.2.77", "xml", &long, &json!({ "key": long.clone() }), &Err((1, long.clone())), std::time::Duration::ZERO);
+    let logged = crate::state().calls.iter().rev().find(|logged| logged["from"] == "192.0.2.77").cloned().unwrap();
+    assert!(logged.to_string().len() < 2_000, "{} bytes", logged.to_string().len());
+}

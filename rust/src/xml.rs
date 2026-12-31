@@ -18,7 +18,12 @@ pub type ParseResult<Parsed> = Result<Parsed, String>;
 struct Cursor<'text> {
     text: &'text str,
     position: usize,
+    /// How many values are open around the one that is read now.
+    depth: usize,
 }
+
+/// The most values inside each other. Why: each one is a call of `value`, and too many end the whole Tap.
+const DEEPEST: usize = 64;
 
 impl<'text> Cursor<'text> {
     fn rest(&self) -> &'text str {
@@ -124,8 +129,19 @@ fn unescape(text: &str) -> ParseResult<String> {
     Ok(plain)
 }
 
-/// One <value>…</value>.
+/// One <value>…</value>, at most DEEPEST inside each other.
 fn value(cursor: &mut Cursor) -> ParseResult<Value> {
+    if cursor.depth == DEEPEST {
+        return Err(format!("more than {DEEPEST} values inside each other"));
+    }
+    cursor.depth += 1;
+    let read = value_at_depth(cursor);
+    cursor.depth -= 1;
+    read
+}
+
+/// The value itself. Why: `value` counts the depth around it.
+fn value_at_depth(cursor: &mut Cursor) -> ParseResult<Value> {
     if cursor.open("value")? {
         return Ok(Value::String(String::new()));
     }
@@ -200,7 +216,7 @@ fn scalar(kind: &str, text: &str) -> ParseResult<Value> {
 
 /// A <methodCall>: its method name and parameters.
 pub fn parse_call(text: &str) -> ParseResult<(String, Vec<Value>)> {
-    let mut cursor = Cursor { text, position: 0 };
+    let mut cursor = Cursor { text, position: 0, depth: 0 };
     cursor.open("methodCall")?;
     cursor.open("methodName")?;
     let name = cursor.text()?.trim().to_string();
@@ -220,7 +236,7 @@ pub fn parse_call(text: &str) -> ParseResult<(String, Vec<Value>)> {
 
 /// A <methodResponse>: its one value, or its fault as (code, string).
 pub fn parse_response(text: &str) -> ParseResult<Result<Value, (i64, String)>> {
-    let mut cursor = Cursor { text, position: 0 };
+    let mut cursor = Cursor { text, position: 0, depth: 0 };
     cursor.open("methodResponse")?;
     if cursor.peek_open() == Some("fault") {
         cursor.open("fault")?;
