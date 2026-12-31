@@ -5,7 +5,7 @@
 
 use serde_json::{json, Value};
 use std::sync::Mutex;
-use wbs_plugin::params::Param;
+use wbs_plugin::params::Parameter;
 use wbs_plugin::{json_reply, Plugin, RouteResult};
 
 static DEMO: Mutex<(f64, bool, String, u32)> = Mutex::new((-10.0, false, String::new(), 0));
@@ -45,11 +45,11 @@ impl Plugin for Demo {
 fn main() {
     wbs_plugin::register(&Demo);
     wbs_plugin::params::declare(vec![
-        Param::number("demo", "demo/level", "DEMO · LEVEL", -60.0, 12.0, "dB", 0.5).read("/api/demo", "/level").write("/api/demo", r#"{"level": $v}"#),
-        Param::boolean("demo", "demo/on", "DEMO · ON").read("/api/demo", "/on").write("/api/demo", r#"{"on": $v}"#),
-        Param::options("demo", "demo/mode", "DEMO · MODE", &["A", "B"]).read("/api/demo", "/mode").write("/api/demo", r#"{"mode": $v}"#),
-        Param::action("demo", "demo/reset", "DEMO · RESET").write("/api/demo", r#"{"reset": true}"#),
-        Param::number("demo", "demo/temp", "DEMO · TEMP", 0.0, 100.0, "C", 0.1).read("/api/demo", "/temp"),
+        Parameter::number("demo", "demo/level", "DEMO · LEVEL", -60.0, 12.0, "dB", 0.5).read("/api/demo", "/level").write("/api/demo", r#"{"level": $v}"#),
+        Parameter::boolean("demo", "demo/on", "DEMO · ON").read("/api/demo", "/on").write("/api/demo", r#"{"on": $v}"#),
+        Parameter::options("demo", "demo/mode", "DEMO · MODE", &["A", "B"]).read("/api/demo", "/mode").write("/api/demo", r#"{"mode": $v}"#),
+        Parameter::action("demo", "demo/reset", "DEMO · RESET").write("/api/demo", r#"{"reset": true}"#),
+        Parameter::number("demo", "demo/temp", "DEMO · TEMP", 0.0, 100.0, "C", 0.1).read("/api/demo", "/temp"),
     ]);
     wbs_rpc::plug();
     wbs_plugin::params::refresh(None);

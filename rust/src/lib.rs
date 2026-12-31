@@ -31,7 +31,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 use wbs_common::bind::Binding;
-use wbs_common::now_f64;
+use wbs_common::now_seconds;
 
 /// This protocol's name and version (GetVersion).
 pub const PROTOCOL: &str = "WBS RPC 1.0";
@@ -104,9 +104,9 @@ fn set_control(on: bool) {
 }
 
 pub(crate) fn event(message: String) {
-    wbs_log::info("RPC", &message);
+    wbs_log::information("RPC", &message);
     let mut current = state();
-    current.events.push_back((now_f64(), message));
+    current.events.push_back((now_seconds(), message));
     while current.events.len() > EVENTS {
         current.events.pop_front();
     }
@@ -118,7 +118,7 @@ pub(crate) fn log_call(from: &str, via: &str, method: &str, trans_key: &Value, o
     let mut current = state();
     current.requests += 1;
     let mut logged = Map::new();
-    logged.insert("t".into(), json!(now_f64()));
+    logged.insert("t".into(), json!(now_seconds()));
     logged.insert("from".into(), json!(from));
     logged.insert("via".into(), json!(via));
     logged.insert("method".into(), json!(method));
@@ -166,7 +166,7 @@ pub(crate) fn listen(port: u16, local: bool, every: std::time::Duration) -> Arc<
     let address = if local { "127.0.0.1" } else { "0.0.0.0" };
     wbs_common::bind::keep_bound_every(every, "RPC", "RPC", port, local, move || std::net::TcpListener::bind((address, port)), move |listener| {
         std::thread::Builder::new().name("rpc-server".into()).spawn(move || server::serve(listener)).ok();
-        wbs_log::info("RPC", &format!("XML-RPC / JSON-RPC on {}:{port}", if local { "127.0.0.1" } else { "every interface" }));
+        wbs_log::information("RPC", &format!("XML-RPC / JSON-RPC on {}:{port}", if local { "127.0.0.1" } else { "every interface" }));
     })
 }
 

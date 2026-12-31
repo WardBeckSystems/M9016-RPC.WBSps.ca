@@ -1,7 +1,7 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
 //! RPC (Remote Procedure Call) plugs in /api/rpc (the face's), /api/rpc/methods (every procedure) and starts its server on :9016.
 
-use wbs_plugin::reply::loads_obj;
+use wbs_plugin::reply::loads_object;
 use wbs_plugin::{json_reply, Plugin, RouteResult};
 
 struct Rpc;
@@ -25,7 +25,7 @@ impl Plugin for Rpc {
         }
     }
     fn post(&self, path: &str, body: &str) -> Option<RouteResult> {
-        (path == "/api/rpc").then(|| loads_obj(body).and_then(|body| crate::post(&body)).map(|reply| json_reply(&reply)))
+        (path == "/api/rpc").then(|| loads_object(body).and_then(|body| crate::post(&body)).map(|reply| json_reply(&reply)))
     }
 }
 
@@ -36,7 +36,7 @@ pub fn plug() {
 }
 
 /// Its own parameter: CONTROL (read here; set only from the face or /api/rpc, never over RPC itself while it is off).
-pub fn params() -> Vec<wbs_plugin::params::Param> {
-    use wbs_plugin::params::Param;
-    vec![Param::boolean("rpc", "rpc/control", "RPC · CONTROL").read("/api/rpc", "/control")]
+pub fn params() -> Vec<wbs_plugin::params::Parameter> {
+    use wbs_plugin::params::Parameter;
+    vec![Parameter::boolean("rpc", "rpc/control", "RPC · CONTROL").read("/api/rpc", "/control")]
 }

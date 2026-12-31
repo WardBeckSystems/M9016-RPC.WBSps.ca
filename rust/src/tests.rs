@@ -7,7 +7,7 @@ use serde_json::json;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Once;
-use wbs_plugin::params::Param;
+use wbs_plugin::params::Parameter;
 use wbs_plugin::{json_reply, Plugin, RouteResult};
 
 static MODULE: Mutex<(f64, bool, String, u32)> = Mutex::new((-10.0, false, String::new(), 0));
@@ -52,11 +52,11 @@ fn setup() {
         std::env::set_var("WBS_RPC_FILE", std::env::temp_dir().join(format!("wbs-rpc-test-{}.json", std::process::id())));
         wbs_plugin::register(&TestModule);
         wbs_plugin::params::declare(vec![
-            Param::number("rpctest", "rpctest/level", "RPCTEST · LEVEL", -60.0, 12.0, "dB", 0.5).read("/api/rpctest", "/level").write("/api/rpctest", r#"{"level": $v}"#),
-            Param::boolean("rpctest", "rpctest/on", "RPCTEST · ON").read("/api/rpctest", "/on").write("/api/rpctest", r#"{"on": $v}"#),
-            Param::options("rpctest", "rpctest/mode", "RPCTEST · MODE", &["A", "B"]).read("/api/rpctest", "/mode").write("/api/rpctest", r#"{"mode": $v}"#),
-            Param::action("rpctest", "rpctest/reset", "RPCTEST · RESET").write("/api/rpctest", r#"{"reset": true}"#),
-            Param::number("rpctest", "rpctest/temp", "RPCTEST · TEMP", 0.0, 100.0, "C", 0.1).read("/api/rpctest", "/temp"),
+            Parameter::number("rpctest", "rpctest/level", "RPCTEST · LEVEL", -60.0, 12.0, "dB", 0.5).read("/api/rpctest", "/level").write("/api/rpctest", r#"{"level": $v}"#),
+            Parameter::boolean("rpctest", "rpctest/on", "RPCTEST · ON").read("/api/rpctest", "/on").write("/api/rpctest", r#"{"on": $v}"#),
+            Parameter::options("rpctest", "rpctest/mode", "RPCTEST · MODE", &["A", "B"]).read("/api/rpctest", "/mode").write("/api/rpctest", r#"{"mode": $v}"#),
+            Parameter::action("rpctest", "rpctest/reset", "RPCTEST · RESET").write("/api/rpctest", r#"{"reset": true}"#),
+            Parameter::number("rpctest", "rpctest/temp", "RPCTEST · TEMP", 0.0, 100.0, "C", 0.1).read("/api/rpctest", "/temp"),
         ]);
         wbs_plugin::params::refresh(None);
     });

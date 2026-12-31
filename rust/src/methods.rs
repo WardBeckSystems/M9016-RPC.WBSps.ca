@@ -11,7 +11,7 @@
 
 use crate::{events, Call};
 use serde_json::{json, Map, Value};
-use wbs_plugin::params::{self, Kind, Param};
+use wbs_plugin::params::{self, Kind, Parameter};
 
 /// XML-RPC fault codes (JSON-RPC: the same numbers as `error.code`).
 pub mod fault {
@@ -64,7 +64,7 @@ pub fn camel(path: &str) -> String {
 }
 
 /// What the parameter's own procedures are: (Get…, Set…) or (None, Fire…) for an action.
-pub fn names(parameter: &Param) -> (Option<String>, Option<String>) {
+pub fn names(parameter: &Parameter) -> (Option<String>, Option<String>) {
     let name = camel(&parameter.path);
     if parameter.kind == Kind::Action {
         return (None, parameter.set.is_some().then(|| format!("Fire{name}")));
@@ -73,7 +73,7 @@ pub fn names(parameter: &Param) -> (Option<String>, Option<String>) {
 }
 
 /// The XML-RPC type a parameter's value travels as.
-fn value_type(parameter: &Param) -> &'static str {
+fn value_type(parameter: &Parameter) -> &'static str {
     match parameter.kind {
         Kind::Bool => "boolean",
         Kind::Number { step, .. } if step >= 1.0 => "int",
@@ -84,7 +84,7 @@ fn value_type(parameter: &Param) -> &'static str {
 }
 
 /// A parameter described (GetObjectProperty, the face's browser).
-pub fn describe(parameter: &Param, value: &Value, revision: u64) -> Value {
+pub fn describe(parameter: &Parameter, value: &Value, revision: u64) -> Value {
     let (getter, setter) = names(parameter);
     let mut described = Map::new();
     described.insert("Path".into(), json!(parameter.path));
@@ -174,7 +174,7 @@ pub fn list() -> Vec<Value> {
     procedures
 }
 
-fn range(parameter: &Param) -> String {
+fn range(parameter: &Parameter) -> String {
     match &parameter.kind {
         Kind::Number { min, max, unit, .. } => format!(", {min} … {max}{}", if unit.is_empty() { String::new() } else { format!(" {unit}") }),
         Kind::Enum(options) => format!(", one of {}", options.join(", ")),
