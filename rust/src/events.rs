@@ -179,7 +179,8 @@ fn run(shared: Shared) {
         }
         // someone listens: the registry reads at its quick rate
         wbs_plugin::params::want();
-        let (now, changed) = wbs_plugin::params::since(revision);
+        // only what the procedures serve: never a control protocol's own parameter
+        let (now, changed) = wbs_plugin::params::since_served(revision);
         if !changed.is_empty() {
             let list: Vec<Value> = {
                 let client = lock(&shared);
