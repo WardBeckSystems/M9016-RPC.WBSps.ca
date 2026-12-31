@@ -1,7 +1,7 @@
 [package]
 name = "wbs-rpc"
 description = "RPC (the XTM's CONTROL → RPC rack): remote procedure calls for every NMOS IS-12 parameter of the Tap, XML-RPC and JSON-RPC 2.0 on :9016, classic gets and sets, events pushed to registered clients"
-version = "26.12.30"
+version = "26.12.31"
 edition = "2021"
 license = "Apache-2.0"
 publish = false
