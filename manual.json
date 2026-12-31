@@ -1,0 +1,399 @@
+{
+  "modules": [
+    {
+      "model": "M9016",
+      "name": "RPC Server",
+      "purpose": "This module lets a program read and set each parameter of the Audio Tap with a call. RPC (Remote Procedure Call) is easy to use from a script or an automation system. The server speaks XML-RPC and JSON-RPC 2.0.",
+      "works": "The Audio Tap listens at http://<computer>:9016/, on any path. Each parameter has its own procedures, named from its path: faders/3/level has GetFaders3Level and SetFaders3Level. The first value of each call is a TransKey, a text of your choice. The answer gives it back, so that your program knows which call it belongs to.",
+      "controls": [
+        {
+          "name": "PORT",
+          "does": "Shows the port in green while the server runs. The line below shows ALL NETS, or THIS PC when only this computer can call. PORT BUSY means that another program has the port.",
+          "match": [
+            "[data-title=\"PORT\"]"
+          ]
+        },
+        {
+          "name": "CONTROL",
+          "does": "Permits clients to set values and fire actions. When it is off, they can only read. It starts on.",
+          "match": [
+            "[data-rpc=\"control\"]"
+          ]
+        },
+        {
+          "name": "COUNT",
+          "does": "PROCS is the number of procedures. PARAMS and MODULES count what can be reached. CALLS and FAULTS count the traffic. CLIENTS counts the programs that get events.",
+          "match": [
+            "[data-title=\"COUNT\"]"
+          ]
+        },
+        {
+          "name": "PROTOCOL",
+          "does": "Shows the two protocols of the server.",
+          "match": [
+            "[data-title=\"PROTOCOL\"]"
+          ]
+        }
+      ],
+      "tasks": [
+        {
+          "title": "connect a program to the console",
+          "steps": [
+            "Read PORT.",
+            "Set http://<computer>:9016/ as the server in your program.",
+            "Push CONTROL until it lights, if the program must change values.",
+            "Call GetAlive with a TransKey, such as C1.",
+            "Look at CALLS."
+          ],
+          "result": "CALLS counts up, and the call shows in LAST CALLS."
+        },
+        {
+          "title": "get a list of all procedures",
+          "steps": [
+            "Call system.listMethods from your program.",
+            "Pick a procedure from the answer.",
+            "Call system.methodHelp with its name."
+          ],
+          "result": "You know the name of the procedure and the values that it takes."
+        }
+      ],
+      "faults": [
+        {
+          "sign": "The PORT screen shows NO TAP.",
+          "cause": "The Audio Tap does not run on this computer.",
+          "remedy": "Start the Ward-Beck Audio Tap on this computer. If you do not have it, push the NO TAP screen to download it."
+        },
+        {
+          "sign": "The screen shows PORT BUSY.",
+          "cause": "Another program on this computer uses port 9016.",
+          "remedy": "Stop that program. The Tap tries the port again every 30 s."
+        },
+        {
+          "sign": "The program gets fault 4.",
+          "cause": "CONTROL is off, so the server is read only.",
+          "remedy": "Push CONTROL until it lights."
+        },
+        {
+          "sign": "The screen shows THIS PC, and another computer cannot call.",
+          "cause": "The install profile of the Tap does not serve the network.",
+          "remedy": "Install the Tap again with a profile that announces."
+        }
+      ]
+    },
+    {
+      "model": "M9016",
+      "name": "RPC Modules",
+      "purpose": "This module lists the parts of the Audio Tap that have parameters. Start here to find the parameter that your program needs.",
+      "works": "Each line is one Tap module, which is also one IS-12 device. The line that you pick is green, and its parameters show in OBJECTS.",
+      "controls": [
+        {
+          "name": "IS-12 DEVICES",
+          "does": "Lists 16 modules. Push a line to pick that module. The mouse wheel moves the list.",
+          "match": [
+            "[data-title=\"IS-12 DEVICES\"]"
+          ]
+        },
+        {
+          "name": "UP",
+          "does": "Shows the 16 lines before.",
+          "match": [
+            "[data-rpc-up=\"mod\"]"
+          ]
+        },
+        {
+          "name": "DOWN",
+          "does": "Shows the next 16 lines.",
+          "match": [
+            "[data-rpc-down=\"mod\"]"
+          ]
+        }
+      ],
+      "tasks": [
+        {
+          "title": "find the parameters of a module",
+          "steps": [
+            "Push DOWN until you see the module.",
+            "Push its line.",
+            "Look at OBJECTS beside it."
+          ],
+          "result": "The line is green, and OBJECTS has the name of the module as its title."
+        }
+      ],
+      "faults": [
+        {
+          "sign": "The list is empty.",
+          "cause": "The Audio Tap does not run.",
+          "remedy": "Look at the PORT screen of RPC SERVER."
+        },
+        {
+          "sign": "A module of the console is not in the list.",
+          "cause": "That module has no parameters in this Tap.",
+          "remedy": "Look for the function under another name. Most console functions belong to a larger Tap module."
+        }
+      ]
+    },
+    {
+      "model": "M9016",
+      "name": "RPC Objects",
+      "purpose": "This wide module lists the parameters of one Tap module with their live values. Use it to find the parameter that you want to call.",
+      "works": "The list follows the module that you pick in IS-12 DEVICES. It reads the values twice a second. A line is green when it is picked or when its value is ON. The picked parameter shows in GET · SET.",
+      "controls": [
+        {
+          "name": "Parameter list",
+          "does": "Shows 16 parameters with their value. FIRE means that the parameter is an action. -- means that there is no value yet. Push a line to pick it. Hold the pointer on a line to read its path.",
+          "match": [
+            "[data-rpc-scroll=\"obj\"]"
+          ]
+        },
+        {
+          "name": "UP",
+          "does": "Shows the 16 lines before.",
+          "match": [
+            "[data-rpc-up=\"obj\"]"
+          ]
+        },
+        {
+          "name": "DOWN",
+          "does": "Shows the next 16 lines.",
+          "match": [
+            "[data-rpc-down=\"obj\"]"
+          ]
+        }
+      ],
+      "tasks": [
+        {
+          "title": "find the path of a control",
+          "steps": [
+            "Move the control on the console.",
+            "Look for the line with the value that changes.",
+            "Push that line.",
+            "Read the path in GET · SET."
+          ],
+          "result": "You have the path, such as faders/3/level, for your program."
+        }
+      ],
+      "faults": [
+        {
+          "sign": "The list is empty.",
+          "cause": "No module is picked, or the Tap does not run.",
+          "remedy": "Push a line in IS-12 DEVICES."
+        },
+        {
+          "sign": "The value of a line stays at --.",
+          "cause": "The device of that parameter has not given a value yet.",
+          "remedy": "Set the module in operation on the console, and look again."
+        },
+        {
+          "sign": "A name is cut.",
+          "cause": "The screen has room for 13 characters.",
+          "remedy": "Hold the pointer on the line to read the full name."
+        }
+      ]
+    },
+    {
+      "model": "M9016",
+      "name": "RPC Get and Set",
+      "purpose": "This wide module calls the procedures of one parameter, exactly as an outside program does. Use it to learn the name of a call and to try it.",
+      "works": "The keys make real calls to the server with their own TransKey. The keys at SET depend on the kind of parameter. ANSWER shows what the server said, and the call also shows in LAST CALLS.",
+      "controls": [
+        {
+          "name": "OBJECT",
+          "does": "Shows the name, the path and the range of the picked parameter. It shows PICK ONE when none is picked.",
+          "match": [
+            "[data-title=\"OBJECT\"]"
+          ]
+        },
+        {
+          "name": "VALUE",
+          "does": "Shows the value now.",
+          "match": [
+            "[data-title=\"VALUE\"]",
+            "[data-rpc-part=\"proc\"]"
+          ]
+        },
+        {
+          "name": "GET",
+          "does": "Shows the name of the read procedure. The key calls it.",
+          "match": [
+            "[data-rpc-get]",
+            "[data-rpc-part=\"proc\"]"
+          ]
+        },
+        {
+          "name": "SET",
+          "does": "Shows the name of the set procedure. A number has −, SET and +: one step down, a typed value and one step up. An on or off value has ON and OFF. A list has its options, or PICK. READ ONLY means that it cannot be set.",
+          "match": [
+            "[data-title=\"SET\"]",
+            "[data-rpc-part=\"proc\"]"
+          ]
+        },
+        {
+          "name": "FIRE",
+          "where": "In place of SET, for an action",
+          "does": "Starts the action.",
+          "match": [
+            "[data-rpc-set=\"fire\"]"
+          ]
+        },
+        {
+          "name": "ANSWER",
+          "does": "Shows the TransKey, the procedure and the result. A fault moves over the screen.",
+          "match": [
+            "[data-title=\"ANSWER\"]",
+            "[data-rpc-part=\"proc\"]"
+          ]
+        }
+      ],
+      "tasks": [
+        {
+          "title": "read a value by call",
+          "steps": [
+            "Push the parameter in OBJECTS.",
+            "Push GET.",
+            "Read ANSWER."
+          ],
+          "result": "ANSWER shows the value, and the name at GET is the call for your program."
+        },
+        {
+          "title": "set a number by call",
+          "steps": [
+            "Make sure that CONTROL is lit in RPC SERVER.",
+            "Push the parameter in OBJECTS.",
+            "Read the range at OBJECT.",
+            "Push SET, type the value and confirm it.",
+            "Read ANSWER."
+          ],
+          "result": "VALUE shows the new number, and the console follows."
+        }
+      ],
+      "faults": [
+        {
+          "sign": "The keys at SET do not operate.",
+          "cause": "CONTROL is off, or the parameter is read only.",
+          "remedy": "Push CONTROL in RPC SERVER until it lights. When SET shows READ ONLY, pick another parameter."
+        },
+        {
+          "sign": "ANSWER shows a fault.",
+          "cause": "The value is not one that the parameter takes, or the module refused it.",
+          "remedy": "Read the text of the fault. Then compare your value with the range at OBJECT."
+        },
+        {
+          "sign": "The value that you typed changes to another one.",
+          "cause": "The server keeps a number inside the range of the parameter.",
+          "remedy": "Type a value inside the range at OBJECT."
+        }
+      ]
+    },
+    {
+      "model": "M9016",
+      "name": "RPC Clients",
+      "purpose": "This module lists the programs that get events from the console. Use it to see if your program is registered, and to remove an old one.",
+      "works": "A program registers with RegisterForAllEvents or RegisterForEvents, and gives the port and path of its own XML-RPC server. The Audio Tap then calls it at each change. It also calls GetAlive every 10 s, and drops the client after three calls with no answer.",
+      "controls": [
+        {
+          "name": "EVENTS TO",
+          "does": "Shows 8 clients. The first line of each is its address: green, or yellow while it does not answer. The second line is its port and the number of events sent. Push a client to open its menu.",
+          "match": [
+            "[data-title=\"EVENTS TO\"]"
+          ]
+        },
+        {
+          "name": "KEEP IT and DROP CLIENT",
+          "where": "In the menu of a client",
+          "does": "Close the menu, or stop the events to that client."
+        }
+      ],
+      "tasks": [
+        {
+          "title": "register a program for events",
+          "steps": [
+            "Start an XML-RPC server in your program.",
+            "Call RegisterForAllEvents with a TransKey, its port and its path.",
+            "Look at EVENTS TO.",
+            "Move a fader."
+          ],
+          "result": "The client shows in green, and its number of events counts up."
+        },
+        {
+          "title": "remove a client",
+          "steps": [
+            "Push the line of the client.",
+            "Push DROP CLIENT in the menu."
+          ],
+          "result": "Its line goes away, and it gets no more events."
+        }
+      ],
+      "faults": [
+        {
+          "sign": "The screen shows NO CLIENTS.",
+          "cause": "No program is registered.",
+          "remedy": "Register the program. A program that only reads and sets does not show here."
+        },
+        {
+          "sign": "A client is yellow and then goes away.",
+          "cause": "It did not answer three calls in a row.",
+          "remedy": "Make sure that its XML-RPC server runs and that the firewall lets the call in. Then register again."
+        },
+        {
+          "sign": "The program gets fault 8.",
+          "cause": "16 clients are registered, and there is no more room.",
+          "remedy": "Drop a client that you do not need."
+        },
+        {
+          "sign": "The program gets fault 2 when it registers.",
+          "cause": "It gave the address of another computer. A client can register only itself.",
+          "remedy": "Leave the host out of the call."
+        }
+      ]
+    },
+    {
+      "model": "M9016",
+      "name": "RPC Calls",
+      "purpose": "This wide module shows the last calls to the server. Use it to see if the calls of your program arrive and what goes wrong.",
+      "works": "The Audio Tap writes down each call from an outside program and from GET · SET. The newest call is at the top. A correct call is green and ends with its time. A fault is yellow and ends with its number.",
+      "controls": [
+        {
+          "name": "LAST CALLS",
+          "does": "Shows 17 calls. Each line has the procedure, the last number of the address of the caller, and the time in MS or a fault, such as F4. XTM is this console. Hold the pointer on a line to read the full call.",
+          "match": [
+            "[data-title=\"LAST CALLS\"]"
+          ]
+        }
+      ],
+      "tasks": [
+        {
+          "title": "find out why a call of a program fails",
+          "steps": [
+            "Start the call in your program.",
+            "Look for its line at the top. A yellow line is a fault.",
+            "Hold the pointer on the line and read the message.",
+            "Correct the call and start it again."
+          ],
+          "result": "The line of the new call is green and ends with a time."
+        }
+      ],
+      "faults": [
+        {
+          "sign": "The call does not show.",
+          "cause": "It did not reach the server.",
+          "remedy": "Compare the address and port in your program with RPC SERVER. Then test the firewall."
+        },
+        {
+          "sign": "A line ends with F1.",
+          "cause": "The server has no procedure with that name.",
+          "remedy": "Read the correct name in GET · SET. Capitals and small letters must be the same."
+        },
+        {
+          "sign": "A line ends with F2.",
+          "cause": "The TransKey is missing, or a value has the wrong type.",
+          "remedy": "Put a TransKey as the first value of the call."
+        },
+        {
+          "sign": "A line ends with F4.",
+          "cause": "CONTROL is off.",
+          "remedy": "Push CONTROL in RPC SERVER until it lights."
+        }
+      ]
+    }
+  ]
+}

@@ -53,6 +53,256 @@ port that the server listens on. The shape follows a Riedel RRCS server (as
 [jlommori/riedel_rrcs](https://github.com/jlommori/riedel_rrcs) drives one): every call's first param is a TransKey,
 echoed back first; clients register their own XML-RPC server for events and are called back.
 
+## Manual
+
+<!-- made:manual -->
+The same manual is in the console: put the pointer on the module and press **?**.
+
+- M9016 RPC Server
+- M9016 RPC Modules
+- M9016 RPC Objects
+- M9016 RPC Get and Set
+- M9016 RPC Clients
+- M9016 RPC Calls
+
+### M9016 RPC Server
+
+#### What it is for
+
+This module lets a program read and set each parameter of the Audio Tap with a call. RPC (Remote Procedure Call) is easy to use from a script or an automation system. The server speaks XML-RPC and JSON-RPC 2.0.
+
+#### How it works
+
+The Audio Tap listens at http://\<computer>:9016/, on any path. Each parameter has its own procedures, named from its path: faders/3/level has GetFaders3Level and SetFaders3Level. The first value of each call is a TransKey, a text of your choice. The answer gives it back, so that your program knows which call it belongs to.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **PORT** | Shows the port in green while the server runs. The line below shows ALL NETS, or THIS PC when only this computer can call. PORT BUSY means that another program has the port. |
+| 2 | **CONTROL** | Permits clients to set values and fire actions. When it is off, they can only read. It starts on. |
+| 3 | **COUNT** | PROCS is the number of procedures. PARAMS and MODULES count what can be reached. CALLS and FAULTS count the traffic. CLIENTS counts the programs that get events. |
+| 4 | **PROTOCOL** | Shows the two protocols of the server. |
+
+#### How to connect a program to the console
+
+1. Read PORT.
+2. Set http://\<computer>:9016/ as the server in your program.
+3. Push CONTROL until it lights, if the program must change values.
+4. Call GetAlive with a TransKey, such as C1.
+5. Look at CALLS.
+
+**Result:** CALLS counts up, and the call shows in LAST CALLS.
+
+#### How to get a list of all procedures
+
+1. Call system.listMethods from your program.
+2. Pick a procedure from the answer.
+3. Call system.methodHelp with its name.
+
+**Result:** You know the name of the procedure and the values that it takes.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| The PORT screen shows NO TAP. | The Audio Tap does not run on this computer. | Start the Ward-Beck Audio Tap on this computer. If you do not have it, push the NO TAP screen to download it. |
+| The screen shows PORT BUSY. | Another program on this computer uses port 9016. | Stop that program. The Tap tries the port again every 30 s. |
+| The program gets fault 4. | CONTROL is off, so the server is read only. | Push CONTROL until it lights. |
+| The screen shows THIS PC, and another computer cannot call. | The install profile of the Tap does not serve the network. | Install the Tap again with a profile that announces. |
+
+### M9016 RPC Modules
+
+#### What it is for
+
+This module lists the parts of the Audio Tap that have parameters. Start here to find the parameter that your program needs.
+
+#### How it works
+
+Each line is one Tap module, which is also one IS-12 device. The line that you pick is green, and its parameters show in OBJECTS.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **IS-12 DEVICES** | Lists 16 modules. Push a line to pick that module. The mouse wheel moves the list. |
+| 2 | **UP** | Shows the 16 lines before. |
+| 3 | **DOWN** | Shows the next 16 lines. |
+
+#### How to find the parameters of a module
+
+1. Push DOWN until you see the module.
+2. Push its line.
+3. Look at OBJECTS beside it.
+
+**Result:** The line is green, and OBJECTS has the name of the module as its title.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| The list is empty. | The Audio Tap does not run. | Look at the PORT screen of RPC SERVER. |
+| A module of the console is not in the list. | That module has no parameters in this Tap. | Look for the function under another name. Most console functions belong to a larger Tap module. |
+
+### M9016 RPC Objects
+
+#### What it is for
+
+This wide module lists the parameters of one Tap module with their live values. Use it to find the parameter that you want to call.
+
+#### How it works
+
+The list follows the module that you pick in IS-12 DEVICES. It reads the values twice a second. A line is green when it is picked or when its value is ON. The picked parameter shows in GET · SET.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **Parameter list** | Shows 16 parameters with their value. FIRE means that the parameter is an action. -- means that there is no value yet. Push a line to pick it. Hold the pointer on a line to read its path. |
+| 2 | **UP** | Shows the 16 lines before. |
+| 3 | **DOWN** | Shows the next 16 lines. |
+
+#### How to find the path of a control
+
+1. Move the control on the console.
+2. Look for the line with the value that changes.
+3. Push that line.
+4. Read the path in GET · SET.
+
+**Result:** You have the path, such as faders/3/level, for your program.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| The list is empty. | No module is picked, or the Tap does not run. | Push a line in IS-12 DEVICES. |
+| The value of a line stays at --. | The device of that parameter has not given a value yet. | Set the module in operation on the console, and look again. |
+| A name is cut. | The screen has room for 13 characters. | Hold the pointer on the line to read the full name. |
+
+### M9016 RPC Get and Set
+
+#### What it is for
+
+This wide module calls the procedures of one parameter, exactly as an outside program does. Use it to learn the name of a call and to try it.
+
+#### How it works
+
+The keys make real calls to the server with their own TransKey. The keys at SET depend on the kind of parameter. ANSWER shows what the server said, and the call also shows in LAST CALLS.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **OBJECT** | Shows the name, the path and the range of the picked parameter. It shows PICK ONE when none is picked. |
+| 2 | **VALUE** | Shows the value now. |
+| 3 | **GET** | Shows the name of the read procedure. The key calls it. |
+| 4 | **SET** | Shows the name of the set procedure. A number has −, SET and +: one step down, a typed value and one step up. An on or off value has ON and OFF. A list has its options, or PICK. READ ONLY means that it cannot be set. |
+| 5 | **FIRE** | In place of SET, for an action. Starts the action. |
+| 6 | **ANSWER** | Shows the TransKey, the procedure and the result. A fault moves over the screen. |
+
+#### How to read a value by call
+
+1. Push the parameter in OBJECTS.
+2. Push GET.
+3. Read ANSWER.
+
+**Result:** ANSWER shows the value, and the name at GET is the call for your program.
+
+#### How to set a number by call
+
+1. Make sure that CONTROL is lit in RPC SERVER.
+2. Push the parameter in OBJECTS.
+3. Read the range at OBJECT.
+4. Push SET, type the value and confirm it.
+5. Read ANSWER.
+
+**Result:** VALUE shows the new number, and the console follows.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| The keys at SET do not operate. | CONTROL is off, or the parameter is read only. | Push CONTROL in RPC SERVER until it lights. When SET shows READ ONLY, pick another parameter. |
+| ANSWER shows a fault. | The value is not one that the parameter takes, or the module refused it. | Read the text of the fault. Then compare your value with the range at OBJECT. |
+| The value that you typed changes to another one. | The server keeps a number inside the range of the parameter. | Type a value inside the range at OBJECT. |
+
+### M9016 RPC Clients
+
+#### What it is for
+
+This module lists the programs that get events from the console. Use it to see if your program is registered, and to remove an old one.
+
+#### How it works
+
+A program registers with RegisterForAllEvents or RegisterForEvents, and gives the port and path of its own XML-RPC server. The Audio Tap then calls it at each change. It also calls GetAlive every 10 s, and drops the client after three calls with no answer.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **EVENTS TO** | Shows 8 clients. The first line of each is its address: green, or yellow while it does not answer. The second line is its port and the number of events sent. Push a client to open its menu. |
+| 2 | **KEEP IT and DROP CLIENT** | In the menu of a client. Close the menu, or stop the events to that client. |
+
+#### How to register a program for events
+
+1. Start an XML-RPC server in your program.
+2. Call RegisterForAllEvents with a TransKey, its port and its path.
+3. Look at EVENTS TO.
+4. Move a fader.
+
+**Result:** The client shows in green, and its number of events counts up.
+
+#### How to remove a client
+
+1. Push the line of the client.
+2. Push DROP CLIENT in the menu.
+
+**Result:** Its line goes away, and it gets no more events.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| The screen shows NO CLIENTS. | No program is registered. | Register the program. A program that only reads and sets does not show here. |
+| A client is yellow and then goes away. | It did not answer three calls in a row. | Make sure that its XML-RPC server runs and that the firewall lets the call in. Then register again. |
+| The program gets fault 8. | 16 clients are registered, and there is no more room. | Drop a client that you do not need. |
+| The program gets fault 2 when it registers. | It gave the address of another computer. A client can register only itself. | Leave the host out of the call. |
+
+### M9016 RPC Calls
+
+#### What it is for
+
+This wide module shows the last calls to the server. Use it to see if the calls of your program arrive and what goes wrong.
+
+#### How it works
+
+The Audio Tap writes down each call from an outside program and from GET · SET. The newest call is at the top. A correct call is green and ends with its time. A fault is yellow and ends with its number.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **LAST CALLS** | Shows 17 calls. Each line has the procedure, the last number of the address of the caller, and the time in MS or a fault, such as F4. XTM is this console. Hold the pointer on a line to read the full call. |
+
+#### How to find out why a call of a program fails
+
+1. Start the call in your program.
+2. Look for its line at the top. A yellow line is a fault.
+3. Hold the pointer on the line and read the message.
+4. Correct the call and start it again.
+
+**Result:** The line of the new call is green and ends with a time.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| The call does not show. | It did not reach the server. | Compare the address and port in your program with RPC SERVER. Then test the firewall. |
+| A line ends with F1. | The server has no procedure with that name. | Read the correct name in GET · SET. Capitals and small letters must be the same. |
+| A line ends with F2. | The TransKey is missing, or a value has the wrong type. | Put a TransKey as the first value of the call. |
+| A line ends with F4. | CONTROL is off. | Push CONTROL in RPC SERVER until it lights. |
+<!-- /made:manual -->
+
 ## Front
 
 <!-- made:front -->
