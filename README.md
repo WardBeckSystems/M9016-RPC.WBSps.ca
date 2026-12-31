@@ -333,46 +333,7 @@ Hold the model number M9016 for 0.6 s: the board opens.
 <!-- made:use -->
 Open the XTM at [#rpc](https://xtm.wbsps.ca/#rpc). The [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap) must run on the same computer.
 
-**M9016 RPC Server**
-
-1. WATCH PORT. Clients call this port.
-2. WATCH CONTROL: lit lets clients set.
-3. WATCH CALLS count up when a client calls.
-
-**M9016 RPC Modules**
-
-1. PICK a module in IS-12 DEVICES.
-2. PUSH DOWN to see more modules.
-3. WATCH its line turn green.
-
-**M9016 RPC Objects**
-
-1. PICK a parameter in the list.
-2. PUSH DOWN to see more parameters.
-3. WATCH its line turn green. The value follows.
-
-**M9016 RPC Get and Set**
-
-1. PICK a parameter in the list beside it.
-2. PUSH GET to read it.
-3. WATCH CONTROL lit at RPC SERVER.
-4. PUSH SET, or ON, or OFF.
-5. WATCH ANSWER show what the server said.
-
-**M9016 RPC Clients**
-
-1. WATCH EVENTS TO. Each line is one client.
-2. PUSH a line to open its menu.
-3. PICK DROP CLIENT to stop its events.
-4. WATCH its line go away.
-
-**M9016 RPC Calls**
-
-1. PICK a module at IS-12 DEVICES.
-2. PICK a parameter at PARAMETERS.
-3. PUSH GET at the GET · SET module.
-4. WATCH LAST CALLS. The new call is first.
-5. WATCH the line end: time, or fault number.
+The steps of each job are in the [Manual](#manual).
 <!-- /made:use -->
 
 ## Controls
