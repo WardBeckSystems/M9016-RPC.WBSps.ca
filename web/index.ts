@@ -266,7 +266,7 @@ export class RpcView {
       return;
     }
     if (how === 'type') {
-      openDotKeyboard({ title: short(parameter).slice(0, 16), value: parameter.value === null || parameter.value === undefined ? '' : String(parameter.value), max: 16, done: (typed) => {
+      openDotKeyboard({ title: short(parameter).slice(0, 16), value: parameter.value === null || parameter.value === undefined ? '' : String(parameter.value), maximum: 16, done: (typed) => {
         if (parameter.kind === 'number') { const number = parseFloat(typed); if (Number.isFinite(number)) void rpc.call(procedures.set!, number); return; }
         void rpc.call(procedures.set!, typed);
       } });
