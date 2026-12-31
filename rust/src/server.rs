@@ -56,7 +56,8 @@ pub fn answer(from: &str, authorization: Option<&str>, body: &str) -> (&'static 
 /// notification.
 fn json_rpc(from: &str, may_write: bool, body: &str) -> String {
     let caller = Call { from: from.to_string(), may_write };
-    let one = |request: &Value| -> Option<Value> {
+    let mut allowance = methods::Allowance::new();
+    let mut one = |request: &Value| -> Option<Value> {
         let id = request.get("id").cloned();
         let Some(name) = request["method"].as_str() else {
             return Some(json!({"jsonrpc": "2.0", "id": id.unwrap_or(Value::Null), "error": {"code": -32600, "message": "a request has a method"}}));
@@ -67,7 +68,7 @@ fn json_rpc(from: &str, may_write: bool, body: &str) -> String {
             single => vec![single.clone()],
         };
         let at = Instant::now();
-        let outcome = methods::dispatch(&caller, name, &parameters);
+        let outcome = allowance.dispatch(&caller, name, &parameters);
         crate::log_call(from, "json", name, parameters.first().unwrap_or(&Value::Null), &outcome, at.elapsed());
         let id = id?;
         Some(match outcome {

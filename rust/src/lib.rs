@@ -112,6 +112,12 @@ pub(crate) fn event(message: String) {
     }
 }
 
+/// Gives a text for the CALLS list, cut at 200 characters. Why: the list keeps 60 calls, and a request can hold a method
+/// name or a TransKey of megabytes.
+fn clip(text: &str) -> String {
+    text.char_indices().nth(200).map_or_else(|| text.to_string(), |(end, _)| format!("{}…", &text[..end]))
+}
+
 /// A call answered, kept for the face's CALLS list (the last 60). The keys as on the wire: "t" the time, "tk" the
 /// TransKey, "ms" the milliseconds it took.
 pub(crate) fn log_call(from: &str, via: &str, method: &str, trans_key: &Value, outcome: &methods::Outcome, took: Duration) {
@@ -121,8 +127,10 @@ pub(crate) fn log_call(from: &str, via: &str, method: &str, trans_key: &Value, o
     logged.insert("t".into(), json!(now_seconds()));
     logged.insert("from".into(), json!(from));
     logged.insert("via".into(), json!(via));
-    logged.insert("method".into(), json!(method));
-    logged.insert("tk".into(), trans_key.clone());
+    logged.insert("method".into(), json!(clip(method)));
+    // any value: a long one shows as its cut text
+    let key_text = trans_key.to_string();
+    logged.insert("tk".into(), if key_text.len() > 200 { json!(clip(&key_text)) } else { trans_key.clone() });
     logged.insert("ms".into(), json!((took.as_secs_f64() * 1000.0 * 10.0).round() / 10.0));
     match outcome {
         Ok(_) => {
@@ -131,7 +139,7 @@ pub(crate) fn log_call(from: &str, via: &str, method: &str, trans_key: &Value, o
         Err((code, message)) => {
             current.faults += 1;
             logged.insert("ok".into(), json!(false));
-            logged.insert("fault".into(), json!({"code": code, "message": message}));
+            logged.insert("fault".into(), json!({"code": code, "message": clip(message)}));
         }
     }
     current.calls.push_back(Value::Object(logged));
